@@ -191,7 +191,6 @@ async function openPip(app) {
   };
   tick();
 }
-}
 
 export function render(root) {
   const settings = store.get("settings");
