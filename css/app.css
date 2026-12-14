@@ -953,10 +953,17 @@ details > summary { overflow-wrap: anywhere; }
   color: var(--navy);
   padding: 8px 2px 2px;
   border-bottom: 1px solid var(--panel-border);
+  user-select: none;
 }
+.prob-group-head:hover { color: var(--gold); }
 .prob-group-head .sub { font-size: 11px; color: var(--muted); font-weight: 500; }
 .prob-group > .prob-material { padding-left: 8px; border-left: 2px solid #ece1c6; margin-left: 3px; }
 .prob-children { margin-left: 3px; padding-left: 8px; border-left: 2px solid #ece1c6; }
+
+.group-toggle-arrow { font-size: 10px; color: var(--muted); flex: none; }
+
+.subject-toggle { user-select: none; }
+.subject-toggle:hover { opacity: 0.85; }
 
 .prob-material { padding: 10px 0; border-bottom: 1px dashed var(--panel-border); }
 .prob-material:last-child { border-bottom: 0; }
@@ -1040,27 +1047,6 @@ details > summary { overflow-wrap: anywhere; }
   font-size: 12px;
 }
 .file-panel-head .chapter-name:focus { outline: none; border-color: var(--gold); }
-
-.bulk-form {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--panel-border);
-}
-.bulk-head { font-size: 12px; font-weight: 800; color: var(--navy); margin-bottom: 5px; }
-.bulk-head .hint { font-weight: 500; margin-left: 4px; }
-.bulk-form textarea {
-  width: 100%;
-  border: 1px solid #ddd6c3;
-  border-radius: 8px;
-  padding: 7px 9px;
-  background: #fffdf8;
-  font: inherit;
-  font-size: 13px;
-  resize: vertical;
-}
-.bulk-form textarea:focus { outline: none; border-color: var(--gold); }
-.bulk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-.bulk-actions .hint { font-size: 11px; }
 
 .problem-grid {
   display: grid;

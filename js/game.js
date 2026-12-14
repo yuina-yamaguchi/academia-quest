@@ -1025,39 +1025,6 @@ export function problemFileName(materialId, fileNo) {
   return files[materialId]?.[Number(fileNo)]?.name || "";
 }
 
-// 章ごとの結果をまとめて登録する（最大番号まで章の問題数を自動拡張）
-export function bulkSetProblemStatuses(materialId, fileNo, entries) {
-  const m = findProblemMaterial(materialId);
-  const f = Number(fileNo);
-  if (!m || m.group || !Number.isInteger(f) || f < 1 || !Array.isArray(entries)) {
-    return { count: 0, saved: 0 };
-  }
-  const round = ensureProblemRound(materialId);
-  const prog = store.get("problemProgress");
-  const files = store.get("problemFiles");
-  const at = problemNowISO();
-  const seen = new Set();
-  let maxP = 0;
-  for (const e of entries) {
-    if (!e || !PROBLEM_STATUS[e.status]) continue;
-    const pn = Number(e.problemNo);
-    if (!Number.isInteger(pn) || pn < 1) continue;
-    const p = clampInt(pn, 1, 99);
-    const key = problemKey(materialId, f, p);
-    prog[key] = { status: e.status, round, lastAt: at };
-    if (p > maxP) maxP = p;
-    seen.add(key);
-  }
-  if (!seen.size) return { count: 0, saved: 0 };
-  if (!files[materialId]) files[materialId] = {};
-  const prev = files[materialId][f] || {};
-  const problems = Math.max(0, prev.problems || m.problemsPerFile || 0, maxP);
-  files[materialId][f] = { ...prev, problems, at };
-  store.set("problemProgress", prog);
-  store.set("problemFiles", files);
-  return { count: problems, saved: seen.size };
-}
-
 function overrideProblems(material, files, fileNo) {
   const byFile = files[material.id];
   const ov = byFile && byFile[fileNo];

@@ -4,7 +4,9 @@ import * as game from "../game.js";
 // 画面再描画をまたいで維持する状態
 let selectedSubject = "subj-finance-calc";
 let filter = "all";
-const openFiles = new Set(); // `${materialId}|${fileNo}`
+const openFiles = new Set();   // `${materialId}|${fileNo}`
+const openGroups = new Set();  // materialId（グループ）
+const openSubjects = new Set(["subj-finance-calc"]); // subjectId（科目パネル）
 let editing = null; // { mode:"add" } | { mode:"edit", id }
 let session = null; // { queue, idx, results, done, earned, mode, subjectId }
 
@@ -12,71 +14,11 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-const BULK_STATUS_WORDS = [
-  { re: /^(ok|o|○|◯|〇|まる|解けた|できた)$/i, status: "ok" },
-  { re: /^(unsure|△|迷った|あいまい|微妙)$/i, status: "unsure" },
-  { re: /^(fail|x|×|✕|✖|ばつ|解けなかった|できなかった|ng)$/i, status: "fail" },
-];
-
-function parseBulkToken(token) {
-  const t = String(token)
-    .trim()
-    .replace(/^[\s:：・,、。.()（）[\]【】「」『』]+|[\s:：・,、。.()（）[\]【】「」『』]+$/g, "");
-  if (!t) return null;
-  for (const { re, status } of BULK_STATUS_WORDS) {
-    if (re.test(t)) return status;
-  }
-  return null;
-}
-
-// 「1○ 2△ 4-6×」「7 解けなかった」のようなテキストを問題番号と状態へ変換
-export function parseBulkStatuses(text) {
-  const entries = [];
-  const errors = [];
-  const seen = new Set();
-  const re = /(\d+)(?:\s*[-−–—〜～]\s*(\d+))?\s*([^\s\d]+)/g;
-  const src = String(text || "");
-  let m;
-  while ((m = re.exec(src))) {
-    const status = parseBulkToken(m[3]);
-    if (!status) continue;
-    const from = Number(m[1]);
-    const to = m[2] ? Number(m[2]) : from;
-    if (!Number.isInteger(from) || from < 1) {
-      errors.push(`問題番号 ${m[1]} は1以上で入力してください`);
-      continue;
-    }
-    const a = Math.min(from, to);
-    const b = Math.max(from, to);
-    if (b - a > 99) {
-      errors.push(`「${m[0]}」の範囲が広すぎます`);
-      continue;
-    }
-    for (let p = a; p <= b; p++) {
-      if (p > 99) {
-        errors.push(`問題番号 ${p} は99以下にしてください`);
-        break;
-      }
-      if (!seen.has(p)) {
-        seen.add(p);
-        entries.push({ problemNo: p, status });
-      }
-    }
-  }
-  return { entries, errors };
-}
-
 function fileShortLabel(m, f) {
   const unit = game.materialUnit(m);
   if (unit === "章") return `第${f}章`;
   if (unit === "巻") return `第${f}巻`;
   return `第${f}回`;
-}
-
-function fileFullLabel(m, f) {
-  const name = game.problemFileName(m.id, f);
-  const base = fileShortLabel(m, f);
-  return name ? `${base} ${name}` : base;
 }
 
 function legendMarkup() {
@@ -149,19 +91,7 @@ function filePanel(m, f) {
       ${
         nos.length
           ? `<div class="problem-grid">${nos.map((p) => problemCell(m.id, f, p, prog, round)).join("")}</div>`
-          : `<div class="hint">問題数を設定するか、まとめて入力を使ってください</div>`
-      }
-      ${
-        isChapter
-          ? `<form class="bulk-form" data-bulk-material="${m.id}" data-bulk-file="${f}">
-              <div class="bulk-head">まとめて入力 <span class="hint">例: 1○ 2△ 4-6× / 7 解けなかった</span></div>
-              <textarea name="bulk" rows="3" placeholder="1○ 2△ 3×&#10;4-6×&#10;7 解けなかった"></textarea>
-              <div class="bulk-actions">
-                <button class="btn btn-sm btn-primary" type="submit">記録する</button>
-                <span class="hint">指定した問題だけ更新し、最大番号まで問題数を自動で増やします</span>
-              </div>
-            </form>`
-          : ""
+          : `<div class="hint">問題数を設定してください</div>`
       }
     </div>`;
 }
@@ -218,7 +148,7 @@ function materialCard(m) {
         <button class="btn btn-sm btn-ghost" data-action="material-next-round" data-material-id="${m.id}">次の周回へ</button>
         <button class="btn btn-sm btn-ghost" data-action="material-start" data-material-id="${m.id}">この教材を復習</button>
       </div>
-      ${isChapter ? `<div class="hint" style="margin-top:6px">章を追加し、各章の問題数を設定するか、まとめて入力してください。</div>` : ""}
+      ${isChapter ? `<div class="hint" style="margin-top:6px">章を追加し、各章の問題数を設定してください。</div>` : ""}
       ${
         total
           ? `<div class="file-grid">${fileNos.map((f) => fileCell(m, f, aggs[f], matchByFile ? matchByFile.get(f) : null)).join("")}</div>`
@@ -314,8 +244,10 @@ function renderBoard(root) {
     const childHtml = kids.map(renderNode).join("");
     if (m.group) {
       if (!childHtml && filter !== "all") return "";
+      const open = openGroups.has(m.id);
       return `<section class="prob-group">
-        <div class="prob-group-head">
+        <div class="prob-group-head" data-action="group-toggle" data-material-id="${m.id}" style="cursor:pointer">
+          <span class="group-toggle-arrow">${open ? "▼" : "▶"}</span>
           <span>${esc(m.name)}</span>
           <span class="sub">${m.count || 0}${game.materialUnit(m)}</span>
           <span class="prob-mat-actions">
@@ -325,7 +257,7 @@ function renderBoard(root) {
             <button class="icon-btn" data-action="material-delete" data-material-id="${m.id}" title="削除">🗑</button>
           </span>
         </div>
-        ${childHtml}
+        ${open ? childHtml : ""}
       </section>`;
     }
     if (kids.length) {
@@ -342,6 +274,8 @@ function renderBoard(root) {
   const startLabel =
     filter === "all" ? `要復習を始める（${startCount}問）` : `「${filterLabel}」を始める（${startCount}問）`;
 
+  const subjectOpen = openSubjects.has(selectedSubject);
+
   root.innerHTML = `
     <div class="section-head"><h2>復習</h2><span class="hint">教材をマス目で周回</span></div>
 
@@ -355,7 +289,11 @@ function renderBoard(root) {
     </div>
 
     <section class="panel">
-      <div class="panel-title">${subject.icon} ${esc(subject.name)} <span class="sub">${stats.materials}教材 ・ ${stats.total}問</span></div>
+      <div class="panel-title subject-toggle" data-action="subject-toggle" data-subject-id="${selectedSubject}" style="cursor:pointer">
+        <span class="group-toggle-arrow">${subjectOpen ? "▼" : "▶"}</span>
+        ${subject.icon} ${esc(subject.name)} <span class="sub">${stats.materials}教材 ・ ${stats.total}問</span>
+      </div>
+      ${subjectOpen ? `
       <div class="stat-cards" style="margin-bottom:10px">
         <div class="stat-card"><div class="num">${stats.total}</div><div class="cap">総問題数</div></div>
         <div class="stat-card"><div class="num" style="color:var(--ok)">${stats.ok}</div><div class="cap">○ 解けた</div></div>
@@ -373,9 +311,9 @@ function renderBoard(root) {
         }
         <button class="btn btn-ghost" data-action="subject-next-round">この科目を次の周回へ</button>
       </div>
-    </section>
+      </section>
 
-    <section class="panel">
+      <section class="panel">
       <div class="panel-title">📚 教材 <span class="sub">${materials.length}件</span></div>
       <div class="chips">
         ${game.PROBLEM_FILTERS.map(
@@ -390,6 +328,7 @@ function renderBoard(root) {
       <div class="prob-materials">
         ${materialsHtml || `<div class="empty">この条件の教材はありません。教材を追加するか、絞り込みを解除してください。</div>`}
       </div>
+      ` : ""}
     </section>
   `;
 }
@@ -484,6 +423,7 @@ function finishSession(app) {
 export function onAction(action, app, dataset) {
   if (action === "review-subject") {
     selectedSubject = dataset.subjectId;
+    openSubjects.add(selectedSubject); // 切り替えたら開いた状態にする
     openFiles.clear();
     editing = null;
     app.refresh();
@@ -493,6 +433,22 @@ export function onAction(action, app, dataset) {
   if (action === "review-filter") {
     filter = dataset.filter;
     app.refresh();
+    return;
+  }
+
+  if (action === "subject-toggle") {
+    const id = dataset.subjectId;
+    if (openSubjects.has(id)) openSubjects.delete(id);
+    else openSubjects.add(id);
+    app.refresh(true);
+    return;
+  }
+
+  if (action === "group-toggle") {
+    const id = dataset.materialId;
+    if (openGroups.has(id)) openGroups.delete(id);
+    else openGroups.add(id);
+    app.refresh(true);
     return;
   }
 
@@ -638,31 +594,6 @@ export function onChange(e, app) {
 }
 
 export function onSubmit(form, app) {
-  if (form.dataset.bulkMaterial !== undefined) {
-    const materialId = form.dataset.bulkMaterial;
-    const fileNo = Number(form.dataset.bulkFile);
-    const text = String(new FormData(form).get("bulk") || "");
-    const parsed = parseBulkStatuses(text);
-    if (parsed.errors.length) {
-      app.toast(parsed.errors[0]);
-      return;
-    }
-    if (!parsed.entries.length) {
-      app.toast("読み取れる問題がありません。例: 1○ 2△ 4-6×");
-      return;
-    }
-    const m = game.findProblemMaterial(materialId);
-    const res = game.bulkSetProblemStatuses(materialId, fileNo, parsed.entries);
-    if (!res.saved) {
-      app.toast("記録できませんでした");
-      return;
-    }
-    const label = m ? fileFullLabel(m, fileNo) : `第${fileNo}章`;
-    app.toast(`${res.saved}問を記録しました（${label}・全${res.count}問）`);
-    app.refresh(true);
-    return;
-  }
-
   if (form.id !== "problem-material-form") return;
   const fd = new FormData(form);
   const name = String(fd.get("name") || "").trim();

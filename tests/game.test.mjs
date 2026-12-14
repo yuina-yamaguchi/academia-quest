@@ -263,7 +263,7 @@ assert.ok(store.get("sessions").length > 0);
   assert.equal(stats.thisRound, 0, "新周回では未処理");
   assert.ok(game.filterProblemKeys({ materialId: vol1.id, mode: "round" }).length > 0, "今周まだがある");
 
-  // 章の追加・章名・まとめて入力
+  // 章の追加・章名
   const chapterCount = game.addProblemChapter(vol2.id);
   assert.equal(chapterCount, 1, "章を追加すると章数が増える");
   assert.equal(game.findProblemMaterial(vol2.id).count, 1);
@@ -271,34 +271,6 @@ assert.ok(store.get("sessions").length > 0);
   assert.equal(game.problemFileName(vol2.id, 1), "基礎", "章名を保存");
   game.setFileProblems(vol2.id, 1, 5);
   assert.equal(game.problemFileName(vol2.id, 1), "基礎", "問題数を変えても章名を保持");
-  const bulk = game.bulkSetProblemStatuses(vol2.id, 1, [
-    { problemNo: 1, status: "ok" },
-    { problemNo: 2, status: "unsure" },
-    { problemNo: 3, status: "fail" },
-    { problemNo: 6, status: "ok" },
-  ]);
-  assert.equal(bulk.saved, 4, "4問を記録");
-  assert.equal(bulk.count, 6, "最大番号まで自動拡張");
-  assert.equal(game.problemFileProblems(vol2.id, 1), 6, "章の問題数が6になる");
-  assert.equal(store.get("problemProgress")[game.problemKey(vol2.id, 1, 6)].status, "ok");
-
-  // 一括入力パーサー
-  const reviewMod = await import("../js/views/review.js");
-  const parsed = reviewMod.parseBulkStatuses("1○ 2△ 4-6×\n7 解けなかった");
-  assert.deepEqual(
-    parsed.entries,
-    [
-      { problemNo: 1, status: "ok" },
-      { problemNo: 2, status: "unsure" },
-      { problemNo: 4, status: "fail" },
-      { problemNo: 5, status: "fail" },
-      { problemNo: 6, status: "fail" },
-      { problemNo: 7, status: "fail" },
-    ],
-    "テキストを問題番号と状態に変換"
-  );
-  assert.equal(parsed.errors.length, 0);
-  assert.equal(reviewMod.parseBulkStatuses("").entries.length, 0);
 
   // 旧シード（6回の葉）からの移行
   const beforeMats = game.ensureProblemMaterials();
