@@ -942,7 +942,7 @@ details > summary { overflow-wrap: anywhere; }
 .prob-add-row { margin: 6px 0 10px; }
 
 .editor-panel { background: #fff8e9; border-color: #e3d3a8; }
-.row3 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.row3 { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 
 .prob-group { margin-bottom: 6px; }
 .prob-group-head {
@@ -1030,6 +1030,37 @@ details > summary { overflow-wrap: anywhere; }
 }
 .file-panel-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
 .file-panel-head .hint { margin-left: auto; }
+.file-panel-head .chapter-name {
+  flex: 1 1 180px;
+  min-width: 120px;
+  border: 1px solid #ddd6c3;
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: #fffdf8;
+  font-size: 12px;
+}
+.file-panel-head .chapter-name:focus { outline: none; border-color: var(--gold); }
+
+.bulk-form {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--panel-border);
+}
+.bulk-head { font-size: 12px; font-weight: 800; color: var(--navy); margin-bottom: 5px; }
+.bulk-head .hint { font-weight: 500; margin-left: 4px; }
+.bulk-form textarea {
+  width: 100%;
+  border: 1px solid #ddd6c3;
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: #fffdf8;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+.bulk-form textarea:focus { outline: none; border-color: var(--gold); }
+.bulk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.bulk-actions .hint { font-size: 11px; }
 
 .problem-grid {
   display: grid;

@@ -212,47 +212,134 @@ assert.ok(store.get("sessions").length > 0);
 // ---------- 問題復習（教材・回・問題・周回） ----------
 {
   const mats = game.problemMaterialsForSubject("subj-finance-calc");
-  assert.ok(mats.length >= 8, "計算の教材がシードされる");
-  const individual = mats.find((m) => m.name === "個別計算問題集");
-  assert.ok(individual && individual.count === 6, "個別計算問題集は6回");
+  assert.ok(mats.length >= 11, "計算の教材がシードされる");
+  const individual = mats.find((m) => m.name === "個別計算問題集" && m.group);
+  assert.ok(individual, "個別計算問題集はグループ");
+  assert.equal(individual.count, 3, "個別計算問題集は3巻");
+  assert.equal(game.materialUnit(individual), "巻", "グループの単位は巻");
+
+  const vol1 = mats.find((m) => m.id === "pm-finc-individual-1");
+  const vol2 = mats.find((m) => m.id === "pm-finc-individual-2");
+  assert.ok(vol1 && vol2, "個別計算問題集1・2がある");
+  assert.equal(vol1.parentId, individual.id, "巻1はグループ配下");
+  assert.equal(game.materialUnit(vol1), "章", "巻の単位は章");
+  assert.equal(vol1.count, 0, "章は0から追加");
+
   const textExamples = mats.find((m) => m.name === "例題集レジュメ");
   assert.equal(textExamples.count, 32, "例題集レジュメは32回");
 
-  game.setProblemsPerFile(individual.id, 10);
-  assert.equal(game.problemFileProblems(individual.id, 1), 10, "一括設定で各回10問");
-  game.setFileProblems(individual.id, 2, 12);
-  assert.equal(game.problemFileProblems(individual.id, 2), 12, "回ごとの上書き");
-  assert.equal(game.problemFileProblems(individual.id, 1), 10, "他は一括設定のまま");
+  // 旧テスト互換のため、巻1を6章に拡張して問題数を設定
+  game.setMaterialCount(vol1.id, 6);
+  game.setProblemsPerFile(vol1.id, 10);
+  assert.equal(game.problemFileProblems(vol1.id, 1), 10, "一括設定で各章10問");
+  game.setFileProblems(vol1.id, 2, 12);
+  assert.equal(game.problemFileProblems(vol1.id, 2), 12, "章ごとの上書き");
+  assert.equal(game.problemFileProblems(vol1.id, 1), 10, "他は一括設定のまま");
 
-  const key = game.problemKey(individual.id, 1, 1);
+  const key = game.problemKey(vol1.id, 1, 1);
   assert.equal(game.cycleProblemStatus(key).status, "ok", "未着手→○");
   assert.equal(game.cycleProblemStatus(key).status, "unsure", "○→△");
   assert.equal(game.cycleProblemStatus(key).status, "fail", "△→×");
   assert.equal(game.cycleProblemStatus(key), null, "×→未着手");
 
   game.setProblemStatus(key, "fail");
-  let stats = game.materialProblemStats(individual.id);
-  assert.equal(stats.total, 6 * 10 + 2, "総問題数（2回目だけ12問）");
+  let stats = game.materialProblemStats(vol1.id);
+  assert.equal(stats.total, 6 * 10 + 2, "総問題数（2章目だけ12問）");
   assert.equal(stats.fail, 1, "×件数");
   assert.equal(stats.round, 1, "初期周回1");
   assert.equal(stats.thisRound, 1, "今周処理済み1");
 
-  const reviewKeys = game.filterProblemKeys({ materialId: individual.id, mode: "review" });
+  const reviewKeys = game.filterProblemKeys({ materialId: vol1.id, mode: "review" });
   assert.equal(reviewKeys.length, 1, "要復習は×1件");
-  assert.equal(game.filterProblemKeys({ materialId: individual.id, mode: "fail" }).length, 1);
-  assert.equal(game.filterProblemKeys({ materialId: individual.id, mode: "unsure" }).length, 0);
+  assert.equal(game.filterProblemKeys({ materialId: vol1.id, mode: "fail" }).length, 1);
+  assert.equal(game.filterProblemKeys({ materialId: vol1.id, mode: "unsure" }).length, 0);
 
-  const agg = game.problemFileAggregates(individual.id);
-  assert.equal(agg[1].agg, "fail", "回マスは×ありを集計");
+  const agg = game.problemFileAggregates(vol1.id);
+  assert.equal(agg[1].agg, "fail", "章マスは×ありを集計");
 
-  game.advanceMaterialRound(individual.id);
-  stats = game.materialProblemStats(individual.id);
+  game.advanceMaterialRound(vol1.id);
+  stats = game.materialProblemStats(vol1.id);
   assert.equal(stats.round, 2, "周回が進む");
   assert.equal(stats.thisRound, 0, "新周回では未処理");
-  assert.ok(game.filterProblemKeys({ materialId: individual.id, mode: "round" }).length > 0, "今周まだがある");
+  assert.ok(game.filterProblemKeys({ materialId: vol1.id, mode: "round" }).length > 0, "今周まだがある");
+
+  // 章の追加・章名・まとめて入力
+  const chapterCount = game.addProblemChapter(vol2.id);
+  assert.equal(chapterCount, 1, "章を追加すると章数が増える");
+  assert.equal(game.findProblemMaterial(vol2.id).count, 1);
+  game.setFileName(vol2.id, 1, "基礎");
+  assert.equal(game.problemFileName(vol2.id, 1), "基礎", "章名を保存");
+  game.setFileProblems(vol2.id, 1, 5);
+  assert.equal(game.problemFileName(vol2.id, 1), "基礎", "問題数を変えても章名を保持");
+  const bulk = game.bulkSetProblemStatuses(vol2.id, 1, [
+    { problemNo: 1, status: "ok" },
+    { problemNo: 2, status: "unsure" },
+    { problemNo: 3, status: "fail" },
+    { problemNo: 6, status: "ok" },
+  ]);
+  assert.equal(bulk.saved, 4, "4問を記録");
+  assert.equal(bulk.count, 6, "最大番号まで自動拡張");
+  assert.equal(game.problemFileProblems(vol2.id, 1), 6, "章の問題数が6になる");
+  assert.equal(store.get("problemProgress")[game.problemKey(vol2.id, 1, 6)].status, "ok");
+
+  // 一括入力パーサー
+  const reviewMod = await import("../js/views/review.js");
+  const parsed = reviewMod.parseBulkStatuses("1○ 2△ 4-6×\n7 解けなかった");
+  assert.deepEqual(
+    parsed.entries,
+    [
+      { problemNo: 1, status: "ok" },
+      { problemNo: 2, status: "unsure" },
+      { problemNo: 4, status: "fail" },
+      { problemNo: 5, status: "fail" },
+      { problemNo: 6, status: "fail" },
+      { problemNo: 7, status: "fail" },
+    ],
+    "テキストを問題番号と状態に変換"
+  );
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(reviewMod.parseBulkStatuses("").entries.length, 0);
+
+  // 旧シード（6回の葉）からの移行
+  const beforeMats = game.ensureProblemMaterials();
+  const beforeFiles = store.get("problemFiles");
+  const beforeProgress = store.get("problemProgress");
+  const legacy = {
+    id: "pm-finc-individual",
+    subjectId: "subj-finance-calc",
+    name: "個別計算問題集",
+    parentId: null,
+    count: 6,
+    problemsPerFile: 0,
+    group: false,
+    order: 4,
+    at: "2026-01-01T00:00:00.000Z",
+  };
+
+  store.set("problemMaterials", [legacy]);
+  store.set("problemProgress", {});
+  store.set("problemFiles", {});
+  const migrated = game.ensureProblemMaterials();
+  const migratedGroup = migrated.find((m) => m.id === "pm-finc-individual");
+  assert.equal(migratedGroup.group, true, "旧葉はグループになる");
+  assert.equal(migratedGroup.count, 3);
+  assert.equal(migratedGroup.unit, "巻");
+  assert.ok(migrated.some((m) => m.id === "pm-finc-individual-1" && m.parentId === migratedGroup.id));
+  assert.equal(migrated.some((m) => m.name === "個別計算問題集（旧記録）"), false, "データなしなら旧葉を残さない");
+
+  store.set("problemMaterials", [legacy]);
+  store.set("problemProgress", { "pm-finc-individual|1|1": { status: "ok", round: 1, lastAt: new Date().toISOString() } });
+  const safeMigrated = game.ensureProblemMaterials();
+  assert.ok(safeMigrated.some((m) => m.name === "個別計算問題集（旧記録）"), "既存記録は旧教材として残す");
+  assert.ok(safeMigrated.some((m) => m.id === "pm-finc-individual-books"), "安全移行のグループ");
+  assert.ok(safeMigrated.some((m) => m.id === "pm-finc-individual-books-1"));
+
+  store.set("problemMaterials", beforeMats);
+  store.set("problemFiles", beforeFiles);
+  store.set("problemProgress", beforeProgress);
 
   // 教材の追加・改名・削除
-  const added = game.addProblemMaterial({ subjectId: "subj-tax", name: "テスト教材", count: 2, problemsPerFile: 3 });
+  const added = game.addProblemMaterial({ subjectId: "subj-tax", name: "テスト教材", count: 2, problemsPerFile: 3, unit: "回" });
   assert.ok(added && added.id, "教材追加");
   game.updateProblemMaterial(added.id, { name: "改名教材" });
   assert.equal(game.problemMaterialsForSubject("subj-tax")[0].name, "改名教材", "改名");
@@ -384,22 +471,24 @@ assert.ok(store.get("sessions").length > 0);
 
   // 問題復習: 教材・回設定・進捗・周回のマージ
   {
-    const pm = { id: "pm1", subjectId: "s1", name: "教材", parentId: null, count: 2, problemsPerFile: 0, group: false, order: 1, at: earlier };
+    const pm = { id: "pm1", subjectId: "s1", name: "教材", parentId: null, count: 2, problemsPerFile: 0, group: false, unit: "回", order: 1, at: earlier };
     const remote = mkData({
-      problemMaterials: [{ ...pm, name: "remote", at: later }],
-      problemFiles: { pm1: { 1: { problems: 5, at: later } } },
+      problemMaterials: [{ ...pm, name: "remote", unit: "章", at: later }],
+      problemFiles: { pm1: { 1: { problems: 5, name: "章名", at: later } } },
       problemProgress: { "pm1|1|1": { status: "ok", round: 2, lastAt: later } },
       problemRound: { pm1: { round: 2, at: later } },
     });
     const local = mkData({
-      problemMaterials: [{ ...pm, name: "local", at: earlier }],
-      problemFiles: { pm1: { 1: { problems: 3, at: earlier } } },
+      problemMaterials: [{ ...pm, name: "local", unit: "回", at: earlier }],
+      problemFiles: { pm1: { 1: { problems: 3, name: "旧名", at: earlier } } },
       problemProgress: { "pm1|1|1": { status: "fail", round: 1, lastAt: earlier } },
       problemRound: { pm1: { round: 1, at: earlier } },
     });
     const m = sync.mergeData(mkPayload(remote), mkPayload(local)).data;
     assert.equal(m.problemMaterials[0].name, "remote", "教材はatが新しい方");
+    assert.equal(m.problemMaterials[0].unit, "章", "単位もatが新しい方");
     assert.equal(m.problemFiles.pm1[1].problems, 5, "回設定はatが新しい方");
+    assert.equal(m.problemFiles.pm1[1].name, "章名", "章名も同じエントリで更新");
     assert.equal(m.problemProgress["pm1|1|1"].status, "ok", "進捗はlastAtが新しい方");
     assert.equal(m.problemRound.pm1.round, 2, "周回はatが新しい方");
 

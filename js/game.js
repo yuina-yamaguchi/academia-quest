@@ -726,11 +726,21 @@ export const PROBLEM_FILTERS = [
   { id: "ok", label: "○ 解けた" },
 ];
 
+export const PROBLEM_UNITS = ["回", "章", "巻"];
+
 const PROBLEM_SEED_AT = "2026-01-01T00:00:00.000Z";
 const PROBLEM_STATUS_CYCLE = [null, "ok", "unsure", "fail"];
 
 function problemNowISO() {
   return new Date().toISOString();
+}
+
+function normalizeProblemUnit(unit) {
+  return PROBLEM_UNITS.includes(unit) ? unit : "回";
+}
+
+export function materialUnit(material) {
+  return PROBLEM_UNITS.includes(material?.unit) ? material.unit : "回";
 }
 
 function clampInt(n, min, max) {
@@ -762,12 +772,108 @@ export function ensureProblemMaterials() {
           count: m.count || 0,
           problemsPerFile: m.problemsPerFile || 0,
           group: !!m.group,
+          unit: normalizeProblemUnit(m.unit),
           order: m.order || 0,
           at: PROBLEM_SEED_AT,
         });
       }
     }
     store.set("problemMaterials", list);
+    return list;
+  }
+  return migrateProblemMaterials(list);
+}
+
+// 旧シード（個別計算問題集が6回の葉）を「個別計算問題集1〜3」へ移行
+function migrateProblemMaterials(list) {
+  const legacy = list.find((m) => m.id === "pm-finc-individual" && !m.group);
+  const hasNew = list.some(
+    (m) => m.id === "pm-finc-individual-1" || m.id === "pm-finc-individual-books-1"
+  );
+  if (!legacy || hasNew) return list;
+
+  const at = problemNowISO();
+  const oldId = legacy.id;
+  const progress = store.get("problemProgress");
+  const files = store.get("problemFiles");
+  const hasData =
+    Object.keys(progress).some((k) => k.startsWith(`${oldId}|`)) ||
+    Object.keys(files[oldId] || {}).length > 0 ||
+    (legacy.problemsPerFile || 0) > 0 ||
+    (legacy.count || 0) !== 6;
+  const hasKids = list.some((m) => m.parentId === oldId);
+
+  if (hasData || hasKids) {
+    const groupId = "pm-finc-individual-books";
+    if (list.some((m) => m.id === groupId)) return list;
+    const oldOrder = legacy.order || 4;
+    legacy.name = "個別計算問題集（旧記録）";
+    legacy.parentId = groupId;
+    legacy.order = 4;
+    legacy.at = at;
+    list.push(
+      {
+        id: groupId,
+        subjectId: legacy.subjectId,
+        name: "個別計算問題集",
+        parentId: null,
+        count: 3,
+        problemsPerFile: 0,
+        group: true,
+        unit: "巻",
+        order: oldOrder,
+        at,
+      },
+      ...[1, 2, 3].map((n) => ({
+        id: `${groupId}-${n}`,
+        subjectId: legacy.subjectId,
+        name: `個別計算問題集${n}`,
+        parentId: groupId,
+        count: 0,
+        problemsPerFile: 0,
+        group: false,
+        unit: "章",
+        order: n,
+        at,
+      }))
+    );
+    store.set("problemMaterials", list);
+    return list;
+  }
+
+  const replacement = [
+    {
+      id: oldId,
+      subjectId: legacy.subjectId,
+      name: "個別計算問題集",
+      parentId: null,
+      count: 3,
+      problemsPerFile: 0,
+      group: true,
+      unit: "巻",
+      order: legacy.order || 4,
+      at,
+    },
+    ...[1, 2, 3].map((n) => ({
+      id: `${oldId}-${n}`,
+      subjectId: legacy.subjectId,
+      name: `個別計算問題集${n}`,
+      parentId: oldId,
+      count: 0,
+      problemsPerFile: 0,
+      group: false,
+      unit: "章",
+      order: n,
+      at,
+    })),
+  ];
+  const idx = list.findIndex((m) => m.id === oldId);
+  if (idx >= 0) list.splice(idx, 1, ...replacement);
+  else list.push(...replacement);
+  store.set("problemMaterials", list);
+  if (files[oldId]) {
+    delete files[oldId];
+    store.set("problemFiles", files);
   }
   return list;
 }
@@ -786,7 +892,7 @@ export function findProblemMaterial(id) {
   return ensureProblemMaterials().find((m) => m.id === id) || null;
 }
 
-export function addProblemMaterial({ subjectId, name, count = 1, problemsPerFile = 0, parentId = null }) {
+export function addProblemMaterial({ subjectId, name, count = 1, problemsPerFile = 0, parentId = null, unit = "回" }) {
   const list = ensureProblemMaterials();
   const nm = String(name || "").trim();
   if (!nm || !subjectId) return null;
@@ -801,6 +907,7 @@ export function addProblemMaterial({ subjectId, name, count = 1, problemsPerFile
     count: clampInt(count, 0, 999),
     problemsPerFile: clampInt(problemsPerFile, 0, 99),
     group: false,
+    unit: normalizeProblemUnit(unit),
     order: maxOrder + 1,
     at: problemNowISO(),
   };
@@ -821,6 +928,7 @@ export function updateProblemMaterial(id, patch = {}) {
   if (patch.problemsPerFile !== undefined) m.problemsPerFile = clampInt(patch.problemsPerFile, 0, 99);
   if (patch.parentId !== undefined) m.parentId = patch.parentId || null;
   if (patch.group !== undefined) m.group = !!patch.group;
+  if (patch.unit !== undefined) m.unit = normalizeProblemUnit(patch.unit);
   m.at = problemNowISO();
   store.set("problemMaterials", list);
   return m;
@@ -874,6 +982,16 @@ export function setMaterialCount(materialId, count) {
   return updateProblemMaterial(materialId, { count });
 }
 
+export function addProblemChapter(materialId) {
+  const list = ensureProblemMaterials();
+  const m = list.find((x) => x.id === materialId);
+  if (!m || m.group) return 0;
+  m.count = clampInt((m.count || 0) + 1, 0, 999);
+  m.at = problemNowISO();
+  store.set("problemMaterials", list);
+  return m.count;
+}
+
 export function setProblemsPerFile(materialId, n) {
   return updateProblemMaterial(materialId, { problemsPerFile: n });
 }
@@ -883,10 +1001,61 @@ export function setFileProblems(materialId, fileNo, n) {
   const f = Number(fileNo);
   const problems = clampInt(n, 0, 99);
   if (!files[materialId]) files[materialId] = {};
-  if (problems <= 0) delete files[materialId][f];
-  else files[materialId][f] = { problems, at: problemNowISO() };
+  const prev = files[materialId][f] || {};
+  if (problems <= 0 && !prev.name) delete files[materialId][f];
+  else files[materialId][f] = { ...prev, problems, at: problemNowISO() };
   store.set("problemFiles", files);
   return problems;
+}
+
+export function setFileName(materialId, fileNo, name) {
+  const files = store.get("problemFiles");
+  const f = Number(fileNo);
+  const nm = String(name || "").trim();
+  if (!files[materialId]) files[materialId] = {};
+  const prev = files[materialId][f] || {};
+  if (!nm && !prev.problems) delete files[materialId][f];
+  else files[materialId][f] = { ...prev, name: nm, at: problemNowISO() };
+  store.set("problemFiles", files);
+  return nm;
+}
+
+export function problemFileName(materialId, fileNo) {
+  const files = store.get("problemFiles");
+  return files[materialId]?.[Number(fileNo)]?.name || "";
+}
+
+// 章ごとの結果をまとめて登録する（最大番号まで章の問題数を自動拡張）
+export function bulkSetProblemStatuses(materialId, fileNo, entries) {
+  const m = findProblemMaterial(materialId);
+  const f = Number(fileNo);
+  if (!m || m.group || !Number.isInteger(f) || f < 1 || !Array.isArray(entries)) {
+    return { count: 0, saved: 0 };
+  }
+  const round = ensureProblemRound(materialId);
+  const prog = store.get("problemProgress");
+  const files = store.get("problemFiles");
+  const at = problemNowISO();
+  const seen = new Set();
+  let maxP = 0;
+  for (const e of entries) {
+    if (!e || !PROBLEM_STATUS[e.status]) continue;
+    const pn = Number(e.problemNo);
+    if (!Number.isInteger(pn) || pn < 1) continue;
+    const p = clampInt(pn, 1, 99);
+    const key = problemKey(materialId, f, p);
+    prog[key] = { status: e.status, round, lastAt: at };
+    if (p > maxP) maxP = p;
+    seen.add(key);
+  }
+  if (!seen.size) return { count: 0, saved: 0 };
+  if (!files[materialId]) files[materialId] = {};
+  const prev = files[materialId][f] || {};
+  const problems = Math.max(0, prev.problems || m.problemsPerFile || 0, maxP);
+  files[materialId][f] = { ...prev, problems, at };
+  store.set("problemProgress", prog);
+  store.set("problemFiles", files);
+  return { count: problems, saved: seen.size };
 }
 
 function overrideProblems(material, files, fileNo) {
@@ -1099,7 +1268,17 @@ export function problemContext(key) {
   const { materialId, fileNo, problemNo } = parseProblemKey(key);
   const material = findProblemMaterial(materialId);
   const subject = material ? ensureCurriculum().find((s) => s.id === material.subjectId) : null;
-  return { material, subject, materialId, fileNo, problemNo };
+  const parent = material?.parentId ? findProblemMaterial(material.parentId) : null;
+  return {
+    material,
+    subject,
+    parent,
+    materialId,
+    fileNo,
+    problemNo,
+    unit: materialUnit(material),
+    fileName: material ? problemFileName(materialId, fileNo) : "",
+  };
 }
 
 /* ---------- 実績 ---------- */

@@ -43,7 +43,8 @@ const app = {
     else this.refresh();
   },
 
-  refresh() {
+  refresh(keepScroll = false) {
+    const y = keepScroll ? window.scrollY : 0;
     renderNav();
     renderHeader();
     const view = VIEWS[current];
@@ -51,7 +52,7 @@ const app = {
     root.innerHTML = "";
     view.mod.render(root);
     root.focus({ preventScroll: true });
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: y });
   },
 };
 
@@ -157,11 +158,11 @@ document.addEventListener("submit", (e) => {
 });
 
 document.addEventListener("change", (e) => {
-  VIEWS[current].mod.onChange?.(e.target, app);
+  VIEWS[current].mod.onChange?.(e, app);
 });
 
 document.addEventListener("input", (e) => {
-  VIEWS[current].mod.onInput?.(e.target, app, e.target.dataset || {});
+  VIEWS[current].mod.onInput?.(e, app, e.target.dataset || {});
 });
 
 /* ---------- 起動 ---------- */
