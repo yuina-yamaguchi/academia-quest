@@ -1,6 +1,10 @@
 import { store } from "../store.js";
 import * as game from "../game.js";
 
+// PiP ウィンドウの参照（開いている間だけ保持）
+let pipWindow = null;
+let pipTick = null;
+
 function fmtHm(minutes) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -39,6 +43,7 @@ function timerMarkup(t) {
   const hh = String(Math.floor(elapsed / 3600000)).padStart(2, "0");
   const mm = String(Math.floor((elapsed % 3600000) / 60000)).padStart(2, "0");
   const ss = String(Math.floor((elapsed % 60000) / 1000)).padStart(2, "0");
+  const pipSupported = !!window.documentPictureInPicture;
   return `
     <div class="timer-box ${running ? "timer-running" : ""}">
       <div class="timer-display" id="timer-display">${hh}:${mm}:${ss}</div>
@@ -47,6 +52,7 @@ function timerMarkup(t) {
         running
           ? `<div class="timer-actions">
                <button class="btn btn-danger btn-lg" data-action="timer-stop">⏹ 記録して終了</button>
+               ${pipSupported ? `<button class="btn btn-ghost" data-action="timer-pip" title="ピクチャーインピクチャー">⧉ PiP</button>` : ""}
              </div>`
           : `<div class="timer-actions">
                <div class="field" style="text-align:left;width:min(320px,100%)">
@@ -56,6 +62,135 @@ function timerMarkup(t) {
              </div>`
       }
     </div>`;
+}
+
+// PiP ウィンドウ内の HTML を生成して表示を更新する
+function updatePip() {
+  if (!pipWindow || pipWindow.closed) {
+    pipWindow = null;
+    pipTick = null;
+    return;
+  }
+  const t = store.get("timer");
+  if (!t.startedAt) {
+    pipWindow.close();
+    return;
+  }
+  const e = Date.now() - t.startedAt;
+  const hh = String(Math.floor(e / 3600000)).padStart(2, "0");
+  const mm = String(Math.floor((e % 3600000) / 60000)).padStart(2, "0");
+  const ss = String(Math.floor((e % 60000) / 1000)).padStart(2, "0");
+  const disp = pipWindow.document.getElementById("pip-display");
+  if (disp) disp.textContent = `${hh}:${mm}:${ss}`;
+}
+
+async function openPip(app) {
+  // 既に開いていたら閉じる（トグル）
+  if (pipWindow && !pipWindow.closed) {
+    pipWindow.close();
+    pipWindow = null;
+    return;
+  }
+
+  if (!window.documentPictureInPicture) return;
+  const t = store.get("timer");
+  if (!t.startedAt) return;
+
+  try {
+    pipWindow = await window.documentPictureInPicture.requestWindow({
+      width: 280,
+      height: 160,
+    });
+  } catch {
+    app.toast("PiPを開けませんでした（ブラウザの設定を確認してください）");
+    return;
+  }
+
+  // スタイル注入
+  const style = pipWindow.document.createElement("style");
+  style.textContent = `
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #1e2a4a;
+      color: #f7efdd;
+      font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      gap: 10px;
+      user-select: none;
+    }
+    #pip-display {
+      font-size: 52px;
+      font-weight: 800;
+      color: #4caf7d;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    #pip-unit {
+      font-size: 12px;
+      color: #c9a96a;
+      text-align: center;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #pip-stop {
+      margin-top: 4px;
+      background: linear-gradient(180deg, #e8756f, #d9534f);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 22px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #pip-stop:hover { filter: brightness(1.1); }
+  `;
+  pipWindow.document.head.appendChild(style);
+
+  // コンテンツ
+  const e = Date.now() - t.startedAt;
+  const hh = String(Math.floor(e / 3600000)).padStart(2, "0");
+  const mm = String(Math.floor((e % 3600000) / 60000)).padStart(2, "0");
+  const ss = String(Math.floor((e % 60000) / 1000)).padStart(2, "0");
+
+  pipWindow.document.body.innerHTML = `
+    <div id="pip-display">${hh}:${mm}:${ss}</div>
+    <div id="pip-unit">${unitLabel(t.unitId)}</div>
+    <button id="pip-stop">⏹ 記録して終了</button>
+  `;
+
+  pipWindow.document.getElementById("pip-stop").addEventListener("click", () => {
+    pipWindow.close();
+    pipWindow = null;
+    const result = game.stopTimer();
+    if (result) {
+      const { session, newAch } = result;
+      app.toast(`🏆 ${session.minutes}分の学習を記録 +${session.minutes}XP✨`);
+      for (const a of newAch) app.toastAchievement(a);
+      app.refresh();
+    }
+  });
+
+  // PiP が閉じられたときにクリーンアップ（タイマーは継続）
+  pipWindow.addEventListener("pagehide", () => {
+    pipWindow = null;
+    pipTick = null;
+  });
+
+  // 毎秒更新
+  const tick = () => {
+    if (!pipWindow || pipWindow.closed) { pipTick = null; return; }
+    updatePip();
+    pipTick = pipWindow.setTimeout(tick, 1000);
+  };
+  tick();
+}
 }
 
 export function render(root) {
@@ -215,5 +350,8 @@ export function onAction(action, app) {
       for (const a of newAch) app.toastAchievement(a);
       app.refresh();
     }
+  }
+  if (action === "timer-pip") {
+    openPip(app);
   }
 }
