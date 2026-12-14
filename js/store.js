@@ -30,6 +30,11 @@ const DEFAULTS = {
   exams: [],
   words: [], // {id,en,ja,createdAt} 英単語カード（手入力）
   wordProgress: {}, // wordId -> {level,dueAt,correct,wrong,lastReviewedAt} 間隔復習
+  problemMaterials: null, // 教材 [{id,subjectId,name,parentId,count,problemsPerFile,group,order,at}]
+  problemFiles: {}, // materialId -> fileNo -> {problems,at} 回ごとの問題数上書き
+  problemProgress: {}, // "materialId|fileNo|problemNo" -> {status,round,lastAt}
+  problemRound: {}, // materialId -> {round,at} 現在の周回
+  deletedProblemMaterials: {}, // materialId -> ISO（削除墓標）
   achievements: {}, // code -> unlockedAt(ISO)
   timer: { startedAt: null, unitId: null },
   ui: { heatDays: 180 },

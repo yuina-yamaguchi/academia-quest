@@ -330,6 +330,83 @@ function mergeWordProgress(r, l) {
   return out;
 }
 
+/* ---------- 問題復習: 教材・回設定・進捗・周回 ---------- */
+
+// 教材: ID和集合（at が新しい方）＋削除墓標
+function mergeProblemMaterials(r, l) {
+  const deleted = {};
+  for (const [k, v] of Object.entries(r.deletedProblemMaterials || {})) deleted[k] = v;
+  for (const [k, v] of Object.entries(l.deletedProblemMaterials || {})) {
+    if (!deleted[k] || ts(v) > ts(deleted[k])) deleted[k] = v;
+  }
+  const rHas = Array.isArray(r.problemMaterials);
+  const lHas = Array.isArray(l.problemMaterials);
+  if (!rHas && !lHas) return { problemMaterials: null, deletedProblemMaterials: deleted };
+
+  const map = new Map();
+  for (const m of [...asArr(r.problemMaterials), ...asArr(l.problemMaterials)]) {
+    if (!m || !m.id) continue;
+    const prev = map.get(m.id);
+    if (!prev || ts(m.at) >= ts(prev.at)) map.set(m.id, structuredClone(m));
+  }
+  const list = [];
+  for (const [id, m] of map) {
+    if (deleted[id] && ts(deleted[id]) >= ts(m.at)) continue;
+    list.push(m);
+  }
+  return { problemMaterials: list, deletedProblemMaterials: deleted };
+}
+
+// 回ごとの問題数上書き: materialId -> fileNo ごとに at が新しい方
+function mergeProblemFiles(r, l) {
+  const out = {};
+  const ids = new Set([...Object.keys(r.problemFiles || {}), ...Object.keys(l.problemFiles || {})]);
+  for (const mid of ids) {
+    const fr = (r.problemFiles || {})[mid] || {};
+    const fl = (l.problemFiles || {})[mid] || {};
+    const merged = {};
+    for (const f of new Set([...Object.keys(fr), ...Object.keys(fl)])) {
+      const a = fr[f];
+      const b = fl[f];
+      if (!a) merged[f] = structuredClone(b);
+      else if (!b) merged[f] = structuredClone(a);
+      else merged[f] = ts(b.at) > ts(a.at) ? structuredClone(b) : structuredClone(a);
+    }
+    if (Object.keys(merged).length) out[mid] = merged;
+  }
+  return out;
+}
+
+// 問題進捗: 最後に更新した側が勝つ
+function mergeProblemProgress(r, l) {
+  const pr = r.problemProgress || {};
+  const pl = l.problemProgress || {};
+  const out = {};
+  for (const id of new Set([...Object.keys(pr), ...Object.keys(pl)])) {
+    const a = pr[id];
+    const b = pl[id];
+    if (!a) out[id] = structuredClone(b);
+    else if (!b) out[id] = structuredClone(a);
+    else out[id] = ts(b.lastAt) > ts(a.lastAt) ? structuredClone(b) : structuredClone(a);
+  }
+  return out;
+}
+
+// 周回: 教材ごとに at が新しい方
+function mergeProblemRound(r, l) {
+  const rr = r.problemRound || {};
+  const rl = l.problemRound || {};
+  const out = {};
+  for (const id of new Set([...Object.keys(rr), ...Object.keys(rl)])) {
+    const a = rr[id];
+    const b = rl[id];
+    if (!a) out[id] = structuredClone(b);
+    else if (!b) out[id] = structuredClone(a);
+    else out[id] = ts(b.at) > ts(a.at) ? structuredClone(b) : structuredClone(a);
+  }
+  return out;
+}
+
 export function mergeData(remotePayload, localPayload) {
   const R = payloadData(remotePayload);
   const L = payloadData(localPayload);
@@ -357,6 +434,7 @@ export function mergeData(remotePayload, localPayload) {
   const { progress, progressAt } = mergeProgress(R, L);
   const curriculumMerged = mergeCurriculum(R, L);
   const pointsMerged = mergePoints(R, L);
+  const problemMaterialsMerged = mergeProblemMaterials(R, L);
   const sessions = mergeSessions(R, L);
   const sessionMinutes = sessions.reduce((s, x) => s + (x.minutes || 0), 0);
 
@@ -377,6 +455,11 @@ export function mergeData(remotePayload, localPayload) {
     exams: mergeExams(R, L),
     words: mergeWords(R, L),
     wordProgress: mergeWordProgress(R, L),
+    problemMaterials: problemMaterialsMerged.problemMaterials,
+    deletedProblemMaterials: problemMaterialsMerged.deletedProblemMaterials,
+    problemFiles: mergeProblemFiles(R, L),
+    problemProgress: mergeProblemProgress(R, L),
+    problemRound: mergeProblemRound(R, L),
     achievements: mergeAchievements(R, L),
     meta,
   };

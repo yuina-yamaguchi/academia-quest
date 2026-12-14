@@ -1,6 +1,6 @@
 // ゲームロジック: 日次・経験値・ランク・報酬・ガチャ・実績
 import { store } from "./store.js";
-import { SEED_SUBJECTS } from "./seed.js";
+import { SEED_SUBJECTS, PROBLEM_MATERIAL_SEED } from "./seed.js";
 import { AVATARS } from "./avatars.js";
 
 /* ---------- 日付ユーティリティ ---------- */
@@ -707,6 +707,399 @@ export function reviewWord(id, known) {
   finalizeQuests(daily);
   store.set("daily", daily);
   return p;
+}
+
+/* ---------- 問題復習（教材・回・問題・周回） ---------- */
+
+export const PROBLEM_STATUS = {
+  ok: { mark: "○", label: "解けた", cls: "p-ok" },
+  unsure: { mark: "△", label: "迷った", cls: "p-unsure" },
+  fail: { mark: "×", label: "解けなかった", cls: "p-fail" },
+};
+
+export const PROBLEM_FILTERS = [
+  { id: "all", label: "すべて" },
+  { id: "review", label: "要復習" },
+  { id: "round", label: "今周まだ" },
+  { id: "fail", label: "× 解けなかった" },
+  { id: "unsure", label: "△ 迷った" },
+  { id: "ok", label: "○ 解けた" },
+];
+
+const PROBLEM_SEED_AT = "2026-01-01T00:00:00.000Z";
+const PROBLEM_STATUS_CYCLE = [null, "ok", "unsure", "fail"];
+
+function problemNowISO() {
+  return new Date().toISOString();
+}
+
+function clampInt(n, min, max) {
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v)) return min;
+  return Math.min(max, Math.max(min, v));
+}
+
+export function problemKey(materialId, fileNo, problemNo) {
+  return `${materialId}|${fileNo}|${problemNo}`;
+}
+
+export function parseProblemKey(key) {
+  const [materialId, fileNo, problemNo] = String(key).split("|");
+  return { materialId, fileNo: Number(fileNo), problemNo: Number(problemNo) };
+}
+
+export function ensureProblemMaterials() {
+  let list = store.get("problemMaterials");
+  if (!Array.isArray(list)) {
+    list = [];
+    for (const [subjectId, materials] of Object.entries(PROBLEM_MATERIAL_SEED)) {
+      for (const m of materials) {
+        list.push({
+          id: m.id,
+          subjectId,
+          name: m.name,
+          parentId: m.parentId || null,
+          count: m.count || 0,
+          problemsPerFile: m.problemsPerFile || 0,
+          group: !!m.group,
+          order: m.order || 0,
+          at: PROBLEM_SEED_AT,
+        });
+      }
+    }
+    store.set("problemMaterials", list);
+  }
+  return list;
+}
+
+function byMaterialOrder(a, b) {
+  return (a.order || 0) - (b.order || 0) || String(a.id).localeCompare(String(b.id));
+}
+
+export function problemMaterialsForSubject(subjectId) {
+  return ensureProblemMaterials()
+    .filter((m) => m.subjectId === subjectId)
+    .sort(byMaterialOrder);
+}
+
+export function findProblemMaterial(id) {
+  return ensureProblemMaterials().find((m) => m.id === id) || null;
+}
+
+export function addProblemMaterial({ subjectId, name, count = 1, problemsPerFile = 0, parentId = null }) {
+  const list = ensureProblemMaterials();
+  const nm = String(name || "").trim();
+  if (!nm || !subjectId) return null;
+  const maxOrder = list
+    .filter((m) => m.subjectId === subjectId)
+    .reduce((mx, m) => Math.max(mx, m.order || 0), 0);
+  const item = {
+    id: `pm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    subjectId,
+    name: nm,
+    parentId: parentId || null,
+    count: clampInt(count, 0, 999),
+    problemsPerFile: clampInt(problemsPerFile, 0, 99),
+    group: false,
+    order: maxOrder + 1,
+    at: problemNowISO(),
+  };
+  list.push(item);
+  store.set("problemMaterials", list);
+  return item;
+}
+
+export function updateProblemMaterial(id, patch = {}) {
+  const list = ensureProblemMaterials();
+  const m = list.find((x) => x.id === id);
+  if (!m) return null;
+  if (patch.name !== undefined) {
+    const nm = String(patch.name).trim();
+    if (nm) m.name = nm;
+  }
+  if (patch.count !== undefined) m.count = clampInt(patch.count, 0, 999);
+  if (patch.problemsPerFile !== undefined) m.problemsPerFile = clampInt(patch.problemsPerFile, 0, 99);
+  if (patch.parentId !== undefined) m.parentId = patch.parentId || null;
+  if (patch.group !== undefined) m.group = !!patch.group;
+  m.at = problemNowISO();
+  store.set("problemMaterials", list);
+  return m;
+}
+
+export function deleteProblemMaterial(id) {
+  const list = ensureProblemMaterials();
+  if (!list.some((m) => m.id === id)) return false;
+  const ids = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const m of list) {
+      if (m.parentId && ids.has(m.parentId) && !ids.has(m.id)) {
+        ids.add(m.id);
+        grew = true;
+      }
+    }
+  }
+  const deleted = store.get("deletedProblemMaterials");
+  const at = problemNowISO();
+  for (const x of ids) deleted[x] = at;
+  store.set("deletedProblemMaterials", deleted);
+  store.set("problemMaterials", list.filter((m) => !ids.has(m.id)));
+  return true;
+}
+
+export function moveProblemMaterial(id, dir) {
+  const list = ensureProblemMaterials();
+  const item = list.find((m) => m.id === id);
+  if (!item) return false;
+  const siblings = list
+    .filter((m) => m.subjectId === item.subjectId && (m.parentId || null) === (item.parentId || null))
+    .sort(byMaterialOrder);
+  const idx = siblings.findIndex((m) => m.id === id);
+  const swapIdx = idx + dir;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return false;
+  const a = siblings[idx];
+  const b = siblings[swapIdx];
+  const tmp = a.order || 0;
+  a.order = b.order || 0;
+  b.order = tmp;
+  const at = problemNowISO();
+  a.at = at;
+  b.at = at;
+  store.set("problemMaterials", list);
+  return true;
+}
+
+export function setMaterialCount(materialId, count) {
+  return updateProblemMaterial(materialId, { count });
+}
+
+export function setProblemsPerFile(materialId, n) {
+  return updateProblemMaterial(materialId, { problemsPerFile: n });
+}
+
+export function setFileProblems(materialId, fileNo, n) {
+  const files = store.get("problemFiles");
+  const f = Number(fileNo);
+  const problems = clampInt(n, 0, 99);
+  if (!files[materialId]) files[materialId] = {};
+  if (problems <= 0) delete files[materialId][f];
+  else files[materialId][f] = { problems, at: problemNowISO() };
+  store.set("problemFiles", files);
+  return problems;
+}
+
+function overrideProblems(material, files, fileNo) {
+  const byFile = files[material.id];
+  const ov = byFile && byFile[fileNo];
+  if (ov && Number.isFinite(ov.problems)) return Math.max(0, ov.problems);
+  return Math.max(0, material.problemsPerFile || 0);
+}
+
+export function problemFileProblems(materialId, fileNo) {
+  const m = findProblemMaterial(materialId);
+  if (!m) return 0;
+  return overrideProblems(m, store.get("problemFiles"), Number(fileNo));
+}
+
+export function materialRoundOf(materialId) {
+  const rounds = store.get("problemRound");
+  return rounds[materialId]?.round || 1;
+}
+
+function ensureProblemRound(materialId) {
+  const rounds = store.get("problemRound");
+  if (!rounds[materialId]) {
+    rounds[materialId] = { round: 1, at: problemNowISO() };
+    store.set("problemRound", rounds);
+  }
+  return rounds[materialId].round;
+}
+
+export function advanceMaterialRound(materialId) {
+  const rounds = store.get("problemRound");
+  const cur = rounds[materialId]?.round || 1;
+  rounds[materialId] = { round: cur + 1, at: problemNowISO() };
+  store.set("problemRound", rounds);
+  return cur + 1;
+}
+
+export function advanceSubjectRound(subjectId) {
+  const mats = problemMaterialsForSubject(subjectId).filter((m) => !m.group && (m.count || 0) > 0);
+  const rounds = store.get("problemRound");
+  const at = problemNowISO();
+  for (const m of mats) rounds[m.id] = { round: (rounds[m.id]?.round || 1) + 1, at };
+  store.set("problemRound", rounds);
+  return mats.length;
+}
+
+export function setProblemStatus(key, status) {
+  const { materialId } = parseProblemKey(key);
+  const m = findProblemMaterial(materialId);
+  if (!m || m.group) return null;
+  const round = ensureProblemRound(materialId);
+  const prog = store.get("problemProgress");
+  if (!status) delete prog[key];
+  else prog[key] = { status, round, lastAt: problemNowISO() };
+  store.set("problemProgress", prog);
+  return prog[key] || null;
+}
+
+export function problemStatusOf(key) {
+  return store.get("problemProgress")[key] || null;
+}
+
+export function cycleProblemStatus(key) {
+  const cur = problemStatusOf(key)?.status || null;
+  const idx = PROBLEM_STATUS_CYCLE.indexOf(cur);
+  const next = PROBLEM_STATUS_CYCLE[(idx + 1) % PROBLEM_STATUS_CYCLE.length];
+  return setProblemStatus(key, next);
+}
+
+function cellsForMaterials(materials) {
+  const prog = store.get("problemProgress");
+  const files = store.get("problemFiles");
+  const cells = [];
+  for (const m of materials) {
+    if (!m || m.group) continue;
+    const count = Math.max(0, m.count || 0);
+    for (let f = 1; f <= count; f++) {
+      const n = overrideProblems(m, files, f);
+      for (let p = 1; p <= n; p++) {
+        const key = problemKey(m.id, f, p);
+        cells.push({ materialId: m.id, fileNo: f, problemNo: p, key, progress: prog[key] || null });
+      }
+    }
+  }
+  return cells;
+}
+
+function matchesProblemFilter(progress, round, mode) {
+  switch (mode) {
+    case "review":
+      return progress?.status === "unsure" || progress?.status === "fail";
+    case "round":
+      return !progress || progress.round < round;
+    case "fail":
+      return progress?.status === "fail";
+    case "unsure":
+      return progress?.status === "unsure";
+    case "ok":
+      return progress?.status === "ok";
+    default:
+      return true;
+  }
+}
+
+export function filterProblemKeys({ subjectId = null, materialId = null, mode = "all" } = {}) {
+  const materials = materialId
+    ? [findProblemMaterial(materialId)].filter(Boolean)
+    : problemMaterialsForSubject(subjectId);
+  const rounds = store.get("problemRound");
+  const out = [];
+  for (const cell of cellsForMaterials(materials)) {
+    const round = rounds[cell.materialId]?.round || 1;
+    if (matchesProblemFilter(cell.progress, round, mode)) out.push(cell);
+  }
+  return out;
+}
+
+function countCells(cells) {
+  const c = { total: 0, ok: 0, unsure: 0, fail: 0, todo: 0, reviewed: 0 };
+  for (const cell of cells) {
+    c.total++;
+    const st = cell.progress?.status;
+    if (st === "ok") c.ok++;
+    else if (st === "unsure") c.unsure++;
+    else if (st === "fail") c.fail++;
+    else c.todo++;
+    if (st) c.reviewed++;
+  }
+  return c;
+}
+
+export function materialProblemStats(materialId) {
+  const m = findProblemMaterial(materialId);
+  if (!m) {
+    return { total: 0, ok: 0, unsure: 0, fail: 0, todo: 0, reviewed: 0, round: 1, thisRound: 0, roundRatio: 0, fileCount: 0 };
+  }
+  const cells = cellsForMaterials([m]);
+  const counts = countCells(cells);
+  const round = materialRoundOf(materialId);
+  let thisRound = 0;
+  let roundOk = 0;
+  let roundUnsure = 0;
+  let roundFail = 0;
+  for (const cell of cells) {
+    if (cell.progress?.round !== round) continue;
+    thisRound++;
+    if (cell.progress.status === "ok") roundOk++;
+    else if (cell.progress.status === "unsure") roundUnsure++;
+    else if (cell.progress.status === "fail") roundFail++;
+  }
+  return {
+    ...counts,
+    round,
+    thisRound,
+    roundOk,
+    roundUnsure,
+    roundFail,
+    roundRatio: counts.total ? thisRound / counts.total : 0,
+    fileCount: Math.max(0, m.count || 0),
+  };
+}
+
+export function subjectProblemStats(subjectId) {
+  const mats = problemMaterialsForSubject(subjectId).filter((m) => !m.group);
+  const cells = cellsForMaterials(mats);
+  const counts = countCells(cells);
+  return { ...counts, materials: mats.length };
+}
+
+export function problemFileAggregates(materialId) {
+  const m = findProblemMaterial(materialId);
+  const out = {};
+  if (!m || m.group) return out;
+  const prog = store.get("problemProgress");
+  const files = store.get("problemFiles");
+  const rounds = store.get("problemRound");
+  const round = rounds[m.id]?.round || 1;
+  for (let f = 1; f <= Math.max(0, m.count || 0); f++) {
+    const n = overrideProblems(m, files, f);
+    const c = { total: n, ok: 0, unsure: 0, fail: 0, todo: 0, thisRound: 0 };
+    for (let p = 1; p <= n; p++) {
+      const pr = prog[problemKey(m.id, f, p)];
+      const st = pr?.status;
+      if (st === "ok") c.ok++;
+      else if (st === "unsure") c.unsure++;
+      else if (st === "fail") c.fail++;
+      else c.todo++;
+      if (pr?.round === round) c.thisRound++;
+    }
+    let agg = "empty";
+    if (n > 0) {
+      if (c.fail) agg = "fail";
+      else if (c.unsure) agg = "unsure";
+      else if (c.todo === 0) agg = "ok";
+      else if (c.todo === n) agg = "todo";
+      else agg = "partial";
+    }
+    c.agg = agg;
+    c.ratio = n ? c.thisRound / n : 0;
+    out[f] = c;
+  }
+  return out;
+}
+
+export function buildProblemQueue({ subjectId = null, materialId = null, mode = "review" } = {}) {
+  return shuffleInPlace(filterProblemKeys({ subjectId, materialId, mode }));
+}
+
+export function problemContext(key) {
+  const { materialId, fileNo, problemNo } = parseProblemKey(key);
+  const material = findProblemMaterial(materialId);
+  const subject = material ? ensureCurriculum().find((s) => s.id === material.subjectId) : null;
+  return { material, subject, materialId, fileNo, problemNo };
 }
 
 /* ---------- 実績 ---------- */

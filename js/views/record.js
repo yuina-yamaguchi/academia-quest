@@ -169,7 +169,7 @@ export function render(root) {
                   <li class="log-item">
                     <span class="log-when">${when}</span>
                     <span class="log-min">${s.minutes}分</span>
-                    <span class="log-what">${s.source === "words" ? "📇 単語カード" : `${unitName(s.unitId)}${s.manual ? "（手入力）" : ""}`}</span>
+                    <span class="log-what">${s.source === "words" ? "📇 単語カード" : s.source === "problems" ? "🧮 問題復習" : `${unitName(s.unitId)}${s.manual ? "（手入力）" : ""}`}</span>
                     <button class="log-del" data-del-session="${s.id}" title="削除">🗑</button>
                   </li>`;
                 })

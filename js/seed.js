@@ -1,5 +1,56 @@
 // 短答式試験の標準カリキュラム（設定画面で追加・改名・削除可能）
 
+// 問題復習の教材ツリー初期値（スクショの分類をそのまま・葉だけ記録対象）
+// group: 見出しのみ / parentId: 親教材 / count: 回・ファイル数
+export const PROBLEM_MATERIAL_SEED = {
+  "subj-finance-calc": [
+    { id: "pm-finc-text", name: "テキスト", count: 58, group: true, order: 1 },
+    { id: "pm-finc-text-examples", name: "例題集レジュメ", count: 32, parentId: "pm-finc-text", order: 2 },
+    { id: "pm-finc-text-main", name: "テキスト本体", count: 26, parentId: "pm-finc-text", order: 3 },
+    { id: "pm-finc-individual", name: "個別計算問題集", count: 6, order: 4 },
+    { id: "pm-finc-tanki", name: "短答対策問題集", count: 4, order: 5 },
+    { id: "pm-finc-ronbun", name: "論文対策問題集", count: 4, order: 6 },
+    { id: "pm-finc-answer", name: "答練", count: 34, group: true, order: 7 },
+    { id: "pm-finc-answer-regular", name: "レギュラー答練", count: 22, parentId: "pm-finc-answer", order: 8 },
+    { id: "pm-finc-answer-tanki", name: "短答答練", count: 12, parentId: "pm-finc-answer", order: 9 },
+    { id: "pm-finc-revision", name: "改正論点・追加論点", count: 1, order: 10 },
+  ],
+  "subj-finance-theory": [
+    { id: "pm-fint-text", name: "テキスト", count: 11, order: 1 },
+    { id: "pm-fint-tanki", name: "短答対策問題集", count: 4, order: 2 },
+    { id: "pm-fint-ronbun", name: "論文対策集", count: 2, order: 3 },
+    { id: "pm-fint-answer-tanki", name: "短答答練", count: 10, order: 4 },
+    { id: "pm-fint-revision", name: "改正論点・追加論点", count: 3, order: 5 },
+  ],
+  "subj-management": [
+    { id: "pm-mng-text", name: "テキスト", count: 29, group: true, order: 1 },
+    { id: "pm-mng-text-examples", name: "例題集レジュメ", count: 14, parentId: "pm-mng-text", order: 2 },
+    { id: "pm-mng-text-main", name: "テキスト本体", count: 15, parentId: "pm-mng-text", order: 3 },
+    { id: "pm-mng-individual", name: "個別計算問題集", count: 4, order: 4 },
+    { id: "pm-mng-tanki", name: "短答対策問題集", count: 6, order: 5 },
+    { id: "pm-mng-ronbun", name: "論文対策集", count: 4, order: 6 },
+    { id: "pm-mng-answer", name: "答練", count: 44, group: true, order: 7 },
+    { id: "pm-mng-answer-regular", name: "レギュラー答練", count: 24, parentId: "pm-mng-answer", order: 8 },
+    { id: "pm-mng-answer-tanki", name: "短答答練", count: 20, parentId: "pm-mng-answer", order: 9 },
+  ],
+  "subj-audit": [
+    { id: "pm-aud-text", name: "テキスト", count: 6, order: 1 },
+    { id: "pm-aud-tanki", name: "短答対策問題集", count: 2, order: 2 },
+    { id: "pm-aud-ronbun", name: "論文対策集", count: 1, order: 3 },
+    { id: "pm-aud-answer", name: "答練", count: 8, group: true, order: 4 },
+    { id: "pm-aud-answer-tanki", name: "短答答練", count: 8, parentId: "pm-aud-answer", order: 5 },
+  ],
+  "subj-corporate": [
+    { id: "pm-law-text", name: "テキスト", count: 7, order: 1 },
+    { id: "pm-law-tanki", name: "短答対策問題集", count: 2, order: 2 },
+    { id: "pm-law-ronbun", name: "論文対策集", count: 2, order: 3 },
+    { id: "pm-law-revision", name: "改正論点", count: 1, order: 4 },
+    { id: "pm-law-answer", name: "答練", count: 11, group: true, order: 5 },
+    { id: "pm-law-answer-tanki", name: "短答答練", count: 11, parentId: "pm-law-answer", order: 6 },
+  ],
+  "subj-tax": [],
+};
+
 export const SEED_SUBJECTS = [
   {
     id: "subj-finance-theory",

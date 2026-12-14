@@ -4,19 +4,21 @@ import { initSync, syncNow } from "./sync.js";
 import * as home from "./views/home.js";
 import * as quests from "./views/quests.js";
 import * as words from "./views/words.js";
+import * as review from "./views/review.js";
 import * as record from "./views/record.js";
 import * as gacha from "./views/gacha.js";
 import * as profile from "./views/profile.js";
 
 const VIEWS = {
-  home: { label: "ホーム", icon: "🏰", mod: home },
-  quests: { label: "クエスト", icon: "📜", mod: quests },
-  words: { label: "単語", icon: "📇", mod: words },
-  record: { label: "記録", icon: "📊", mod: record },
-  gacha: { label: "お宝", icon: "🎰", mod: gacha },
-  profile: { label: "プロフィール", icon: "⚜️", mod: profile },
+  home: { label: "ホーム", short: "ホーム", icon: "🏰", mod: home },
+  quests: { label: "クエスト", short: "クエスト", icon: "📜", mod: quests },
+  words: { label: "単語", short: "単語", icon: "📇", mod: words },
+  review: { label: "復習", short: "復習", icon: "🧮", mod: review },
+  record: { label: "記録", short: "記録", icon: "📊", mod: record },
+  gacha: { label: "お宝", short: "お宝", icon: "🎰", mod: gacha },
+  profile: { label: "プロフィール", short: "プロフ", icon: "⚜️", mod: profile },
 };
-const ORDER = ["home", "quests", "words", "record", "gacha", "profile"];
+const ORDER = ["home", "quests", "words", "review", "record", "gacha", "profile"];
 
 let current = "home";
 
@@ -58,7 +60,11 @@ function renderNav() {
     const v = VIEWS[id];
     return `<a href="#/${id}" class="${current === id ? "active" : ""}"><span class="nav-icon">${v.icon}</span><span>${v.label}</span></a>`;
   }).join("");
-  document.getElementById("bottomnav").innerHTML = items;
+  const bottomItems = ORDER.map((id) => {
+    const v = VIEWS[id];
+    return `<a href="#/${id}" class="${current === id ? "active" : ""}"><span class="nav-icon">${v.icon}</span><span>${v.short || v.label}</span></a>`;
+  }).join("");
+  document.getElementById("bottomnav").innerHTML = bottomItems;
   document.getElementById("sidenav").innerHTML = items;
 }
 

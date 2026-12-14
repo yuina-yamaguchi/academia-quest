@@ -1,4 +1,4 @@
-const CACHE_NAME = "academia-quest-v6";
+const CACHE_NAME = "academia-quest-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,7 @@ const APP_SHELL = [
   "./js/views/home.js",
   "./js/views/quests.js",
   "./js/views/words.js",
+  "./js/views/review.js",
   "./js/views/record.js",
   "./js/views/gacha.js",
   "./js/views/profile.js",

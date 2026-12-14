@@ -209,6 +209,58 @@ assert.ok(store.get("sessions").length > 0);
   assert.equal(store.get("words")[0].ja, "編集済み", "意味を編集できる");
 }
 
+// ---------- 問題復習（教材・回・問題・周回） ----------
+{
+  const mats = game.problemMaterialsForSubject("subj-finance-calc");
+  assert.ok(mats.length >= 8, "計算の教材がシードされる");
+  const individual = mats.find((m) => m.name === "個別計算問題集");
+  assert.ok(individual && individual.count === 6, "個別計算問題集は6回");
+  const textExamples = mats.find((m) => m.name === "例題集レジュメ");
+  assert.equal(textExamples.count, 32, "例題集レジュメは32回");
+
+  game.setProblemsPerFile(individual.id, 10);
+  assert.equal(game.problemFileProblems(individual.id, 1), 10, "一括設定で各回10問");
+  game.setFileProblems(individual.id, 2, 12);
+  assert.equal(game.problemFileProblems(individual.id, 2), 12, "回ごとの上書き");
+  assert.equal(game.problemFileProblems(individual.id, 1), 10, "他は一括設定のまま");
+
+  const key = game.problemKey(individual.id, 1, 1);
+  assert.equal(game.cycleProblemStatus(key).status, "ok", "未着手→○");
+  assert.equal(game.cycleProblemStatus(key).status, "unsure", "○→△");
+  assert.equal(game.cycleProblemStatus(key).status, "fail", "△→×");
+  assert.equal(game.cycleProblemStatus(key), null, "×→未着手");
+
+  game.setProblemStatus(key, "fail");
+  let stats = game.materialProblemStats(individual.id);
+  assert.equal(stats.total, 6 * 10 + 2, "総問題数（2回目だけ12問）");
+  assert.equal(stats.fail, 1, "×件数");
+  assert.equal(stats.round, 1, "初期周回1");
+  assert.equal(stats.thisRound, 1, "今周処理済み1");
+
+  const reviewKeys = game.filterProblemKeys({ materialId: individual.id, mode: "review" });
+  assert.equal(reviewKeys.length, 1, "要復習は×1件");
+  assert.equal(game.filterProblemKeys({ materialId: individual.id, mode: "fail" }).length, 1);
+  assert.equal(game.filterProblemKeys({ materialId: individual.id, mode: "unsure" }).length, 0);
+
+  const agg = game.problemFileAggregates(individual.id);
+  assert.equal(agg[1].agg, "fail", "回マスは×ありを集計");
+
+  game.advanceMaterialRound(individual.id);
+  stats = game.materialProblemStats(individual.id);
+  assert.equal(stats.round, 2, "周回が進む");
+  assert.equal(stats.thisRound, 0, "新周回では未処理");
+  assert.ok(game.filterProblemKeys({ materialId: individual.id, mode: "round" }).length > 0, "今周まだがある");
+
+  // 教材の追加・改名・削除
+  const added = game.addProblemMaterial({ subjectId: "subj-tax", name: "テスト教材", count: 2, problemsPerFile: 3 });
+  assert.ok(added && added.id, "教材追加");
+  game.updateProblemMaterial(added.id, { name: "改名教材" });
+  assert.equal(game.problemMaterialsForSubject("subj-tax")[0].name, "改名教材", "改名");
+  assert.equal(game.deleteProblemMaterial(added.id), true, "削除");
+  assert.equal(game.problemMaterialsForSubject("subj-tax").length, 0, "削除後は消える");
+  assert.ok(store.get("deletedProblemMaterials")[added.id], "削除墓標");
+}
+
 // ---------- 同期（Gistマージ・トークン・墓標） ----------
 {
   const sync = await import("../js/sync.js");
@@ -328,6 +380,38 @@ assert.ok(store.get("sessions").length > 0);
     const localNoDelete = mkData({ words: [w1, w2] });
     const m2 = sync.mergeData(mkPayload(remote), mkPayload(localNoDelete)).data;
     assert.deepEqual(m2.words.map((x) => x.id).sort(), ["w1", "w2"], "未削除の単語は和集合");
+  }
+
+  // 問題復習: 教材・回設定・進捗・周回のマージ
+  {
+    const pm = { id: "pm1", subjectId: "s1", name: "教材", parentId: null, count: 2, problemsPerFile: 0, group: false, order: 1, at: earlier };
+    const remote = mkData({
+      problemMaterials: [{ ...pm, name: "remote", at: later }],
+      problemFiles: { pm1: { 1: { problems: 5, at: later } } },
+      problemProgress: { "pm1|1|1": { status: "ok", round: 2, lastAt: later } },
+      problemRound: { pm1: { round: 2, at: later } },
+    });
+    const local = mkData({
+      problemMaterials: [{ ...pm, name: "local", at: earlier }],
+      problemFiles: { pm1: { 1: { problems: 3, at: earlier } } },
+      problemProgress: { "pm1|1|1": { status: "fail", round: 1, lastAt: earlier } },
+      problemRound: { pm1: { round: 1, at: earlier } },
+    });
+    const m = sync.mergeData(mkPayload(remote), mkPayload(local)).data;
+    assert.equal(m.problemMaterials[0].name, "remote", "教材はatが新しい方");
+    assert.equal(m.problemFiles.pm1[1].problems, 5, "回設定はatが新しい方");
+    assert.equal(m.problemProgress["pm1|1|1"].status, "ok", "進捗はlastAtが新しい方");
+    assert.equal(m.problemRound.pm1.round, 2, "周回はatが新しい方");
+
+    // 削除墓標で教材が復活しない
+    const r2 = mkData({ problemMaterials: [{ ...pm, at: earlier }], deletedProblemMaterials: { pm1: later } });
+    const l2 = mkData({ problemMaterials: [{ ...pm, at: earlier }] });
+    const m2 = sync.mergeData(mkPayload(r2), mkPayload(l2)).data;
+    assert.equal(m2.problemMaterials.length, 0, "削除墓標で教材が消える");
+
+    // 未初期化同士は null のまま（勝手に空配列にしない）
+    const m3 = sync.mergeData(mkPayload(mkData({})), mkPayload(mkData({}))).data;
+    assert.equal(m3.problemMaterials, null, "未初期化はnullのまま");
   }
 
   // デイリー: 同日は進捗マックス・達成OR
