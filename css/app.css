@@ -967,7 +967,8 @@ details > summary { overflow-wrap: anywhere; }
 
 .prob-material { padding: 10px 0; border-bottom: 1px dashed var(--panel-border); }
 .prob-material:last-child { border-bottom: 0; }
-.prob-mat-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.prob-mat-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; user-select: none; }
+.prob-mat-head:hover { opacity: 0.85; }
 .prob-mat-name { font-weight: 800; color: var(--ink); }
 .prob-mat-head .hint { font-size: 11px; }
 .round-badge {

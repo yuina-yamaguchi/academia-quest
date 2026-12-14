@@ -4,9 +4,10 @@ import * as game from "../game.js";
 // 画面再描画をまたいで維持する状態
 let selectedSubject = "subj-finance-calc";
 let filter = "all";
-const openFiles = new Set();   // `${materialId}|${fileNo}`
-const openGroups = new Set();  // materialId（グループ）
+const openFiles = new Set();     // `${materialId}|${fileNo}`
+const openGroups = new Set();    // materialId（グループ）
 const openSubjects = new Set(["subj-finance-calc"]); // subjectId（科目パネル）
+const openMaterials = new Set(); // materialId（教材カード本体）
 let editing = null; // { mode:"add" } | { mode:"edit", id }
 let session = null; // { queue, idx, results, done, earned, mode, subjectId }
 
@@ -102,6 +103,7 @@ function materialCard(m) {
   const total = Math.max(0, m.count || 0);
   const unit = game.materialUnit(m);
   const isChapter = unit === "章";
+  const open = openMaterials.has(m.id);
 
   let matchByFile = null;
   let matchCount = 0;
@@ -124,7 +126,8 @@ function materialCard(m) {
 
   return `
     <div class="prob-material">
-      <div class="prob-mat-head">
+      <div class="prob-mat-head material-toggle" data-action="material-toggle" data-material-id="${m.id}">
+        <span class="group-toggle-arrow">${open ? "▼" : "▶"}</span>
         <span class="prob-mat-name">${esc(m.name)}</span>
         <span class="round-badge">第${stats.round}周</span>
         <span class="hint">${total}${unit} ・ ${stats.total}問${filter !== "all" ? ` ・ 絞り込み${matchCount}` : ""}</span>
@@ -135,6 +138,7 @@ function materialCard(m) {
           <button class="icon-btn" data-action="material-delete" data-material-id="${m.id}" title="削除">🗑</button>
         </span>
       </div>
+      ${open ? `
       <div class="prob-mat-sub">○${stats.ok} △${stats.unsure} ×${stats.fail} ・ 今周 ${stats.thisRound}/${stats.total}（○${stats.roundOk} △${stats.roundUnsure} ×${stats.roundFail}）</div>
       <div class="gauge slim" style="--gauge-color:#c9a96a;margin-top:5px"><i style="width:${(stats.roundRatio * 100).toFixed(1)}%"></i></div>
       <div class="prob-mat-controls">
@@ -158,6 +162,7 @@ function materialCard(m) {
         .filter((f) => openFiles.has(`${m.id}|${f}`))
         .map((f) => filePanel(m, f))
         .join("")}
+      ` : ""}
     </div>`;
 }
 
@@ -452,6 +457,14 @@ export function onAction(action, app, dataset) {
     return;
   }
 
+  if (action === "material-toggle") {
+    const id = dataset.materialId;
+    if (openMaterials.has(id)) openMaterials.delete(id);
+    else openMaterials.add(id);
+    app.refresh(true);
+    return;
+  }
+
   if (action === "material-add") {
     editing = { mode: "add" };
     app.refresh(true);
@@ -461,6 +474,7 @@ export function onAction(action, app, dataset) {
   if (action === "material-add-chapter") {
     const count = game.addProblemChapter(dataset.materialId);
     if (!count) return;
+    openMaterials.add(dataset.materialId); // 閉じていたら開く
     openFiles.add(`${dataset.materialId}|${count}`);
     app.toast(`第${count}章を追加しました`);
     app.refresh(true);
