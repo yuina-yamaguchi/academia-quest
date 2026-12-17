@@ -785,7 +785,15 @@ export function ensureProblemMaterials() {
 }
 
 // 旧シード（個別計算問題集が6回の葉）を「個別計算問題集1〜3」へ移行
+// 旧シード（例題集レジュメが32回の葉）を「例題集レジュメ1・2」へ移行
 function migrateProblemMaterials(list) {
+  list = migrateIndividual(list);
+  list = migrateTextExamples(list);
+  return list;
+}
+
+// 個別計算問題集の移行
+function migrateIndividual(list) {
   const legacy = list.find((m) => m.id === "pm-finc-individual" && !m.group);
   const hasNew = list.some(
     (m) => m.id === "pm-finc-individual-1" || m.id === "pm-finc-individual-books-1"
@@ -873,6 +881,102 @@ function migrateProblemMaterials(list) {
   store.set("problemMaterials", list);
   if (files[oldId]) {
     delete files[oldId];
+    store.set("problemFiles", files);
+  }
+  return list;
+}
+
+// 例題集レジュメの移行（32回の葉 → グループ＋レジュメ1・2 章構成）
+function migrateTextExamples(list) {
+  const OLD_ID = "pm-finc-text-examples";
+  const legacy = list.find((m) => m.id === OLD_ID && !m.group);
+  const hasNew = list.some(
+    (m) => m.id === "pm-finc-text-examples-1" || m.id === "pm-finc-text-examples-books-1"
+  );
+  if (!legacy || hasNew) return list;
+
+  const at = problemNowISO();
+  const progress = store.get("problemProgress");
+  const files = store.get("problemFiles");
+  const hasData =
+    Object.keys(progress).some((k) => k.startsWith(`${OLD_ID}|`)) ||
+    Object.keys(files[OLD_ID] || {}).length > 0 ||
+    (legacy.problemsPerFile || 0) > 0 ||
+    (legacy.count || 0) !== 32;
+  const hasKids = list.some((m) => m.parentId === OLD_ID);
+
+  if (hasData || hasKids) {
+    // 既存データがある場合は旧教材を「旧記録」として残し、新グループを追加
+    const groupId = "pm-finc-text-examples-books";
+    if (list.some((m) => m.id === groupId)) return list;
+    const oldOrder = legacy.order || 2;
+    legacy.name = "例題集レジュメ（旧記録）";
+    legacy.parentId = groupId;
+    legacy.order = 3;
+    legacy.at = at;
+    list.push(
+      {
+        id: groupId,
+        subjectId: legacy.subjectId,
+        name: "例題集レジュメ",
+        parentId: "pm-finc-text",
+        count: 2,
+        problemsPerFile: 0,
+        group: true,
+        unit: "巻",
+        order: oldOrder,
+        at,
+      },
+      ...[1, 2].map((n) => ({
+        id: `${groupId}-${n}`,
+        subjectId: legacy.subjectId,
+        name: `例題集レジュメ${n}`,
+        parentId: groupId,
+        count: 0,
+        problemsPerFile: 0,
+        group: false,
+        unit: "章",
+        order: n,
+        at,
+      }))
+    );
+    store.set("problemMaterials", list);
+    return list;
+  }
+
+  // データがない場合はクリーンに置き換え
+  const replacement = [
+    {
+      id: OLD_ID,
+      subjectId: legacy.subjectId,
+      name: "例題集レジュメ",
+      parentId: "pm-finc-text",
+      count: 2,
+      problemsPerFile: 0,
+      group: true,
+      unit: "巻",
+      order: legacy.order || 2,
+      at,
+    },
+    ...[1, 2].map((n) => ({
+      id: `${OLD_ID}-${n}`,
+      subjectId: legacy.subjectId,
+      name: `例題集レジュメ${n}`,
+      parentId: OLD_ID,
+      count: 0,
+      problemsPerFile: 0,
+      group: false,
+      unit: "章",
+      order: n,
+      at,
+    })),
+  ];
+  const idx = list.findIndex((m) => m.id === OLD_ID);
+  if (idx >= 0) list.splice(idx, 1, ...replacement);
+  else list.push(...replacement);
+  store.set("problemMaterials", list);
+  if (files[OLD_ID]) {
+    delete files[OLD_ID];
     store.set("problemFiles", files);
   }
   return list;

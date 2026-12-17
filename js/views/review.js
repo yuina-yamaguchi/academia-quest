@@ -17,9 +17,9 @@ function esc(s) {
 
 function fileShortLabel(m, f) {
   const unit = game.materialUnit(m);
-  if (unit === "章") return `第${f}章`;
-  if (unit === "巻") return `第${f}巻`;
-  return `第${f}回`;
+  const name = game.problemFileName(m.id, f);
+  const base = unit === "章" ? `第${f}章` : unit === "巻" ? `第${f}巻` : `第${f}回`;
+  return name ? `${base} ${name}` : base;
 }
 
 function legendMarkup() {
@@ -80,10 +80,10 @@ function filePanel(m, f) {
   return `
     <div class="file-panel">
       <div class="file-panel-head">
-        <b>${fileShortLabel(m, f)}${name ? ` ${esc(name)}` : ""}</b>
+        <b>${fileShortLabel(m, f)}</b>
         ${
           isChapter
-            ? `<input class="chapter-name" type="text" maxlength="40" value="${esc(name)}" placeholder="章名（任意）" data-file-name="${m.id}" data-file="${f}" />`
+            ? `<input class="chapter-name" type="text" maxlength="40" value="${esc(name)}" placeholder="Ⅰ、Ⅱ など（任意）" data-file-name="${m.id}" data-file="${f}" />`
             : ""
         }
         <label class="mini">問題数 <input type="number" min="0" max="99" value="${total}" data-file-problems="${m.id}" data-file="${f}" /></label>
