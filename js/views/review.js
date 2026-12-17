@@ -17,8 +17,10 @@ function esc(s) {
 
 function fileShortLabel(m, f) {
   const unit = game.materialUnit(m);
+  const offset = game.materialFileOffset(m.id);
+  const displayNo = f + offset;
   const name = game.problemFileName(m.id, f);
-  const base = unit === "章" ? `第${f}章` : unit === "巻" ? `第${f}巻` : `第${f}回`;
+  const base = unit === "章" ? `第${displayNo}章` : unit === "巻" ? `第${displayNo}巻` : `第${displayNo}回`;
   return name ? `${base} ${name}` : base;
 }
 
@@ -146,7 +148,8 @@ function materialCard(m) {
           unit === "回"
             ? `<label>1回あたり <input type="number" min="0" max="99" value="${Math.max(0, m.problemsPerFile || 0)}" data-material-problems="${m.id}" /> 問</label>`
             : isChapter
-            ? `<button class="btn btn-sm" data-action="material-add-chapter" data-material-id="${m.id}">＋章を追加</button>`
+            ? `<button class="btn btn-sm" data-action="material-add-chapter" data-material-id="${m.id}">＋章を追加</button>
+               <label>開始番号 <input type="number" min="1" max="999" value="${game.materialFileOffset(m.id) + 1}" data-material-offset="${m.id}" /></label>`
             : ""
         }
         <button class="btn btn-sm btn-ghost" data-action="material-next-round" data-material-id="${m.id}">次の周回へ</button>
@@ -245,7 +248,6 @@ function renderBoard(root) {
     if (seen.has(m.id)) return "";
     seen.add(m.id);
     const kids = (byParent.get(m.id) || []).filter((k) => !seen.has(k.id));
-    const self = m.group ? "" : materialCard(m);
     const childHtml = kids.map(renderNode).join("");
     if (m.group) {
       if (!childHtml && filter !== "all") return "";
@@ -265,6 +267,7 @@ function renderBoard(root) {
         ${open ? childHtml : ""}
       </section>`;
     }
+    const self = materialCard(m);
     if (kids.length) {
       if (!self && !childHtml) return "";
       return `${self}<div class="prob-children">${childHtml}</div>`;
@@ -603,6 +606,13 @@ export function onChange(e, app) {
     const n = Number(e.target.value);
     if (!Number.isFinite(n)) return;
     game.setFileProblems(d.fileProblems, Number(d.file), n);
+    app.refresh(true);
+    return;
+  }
+  if (d.materialOffset !== undefined) {
+    const n = Number(e.target.value);
+    if (!Number.isFinite(n) || n < 1) return;
+    game.setMaterialFileOffset(d.materialOffset, n - 1);
     app.refresh(true);
   }
 }

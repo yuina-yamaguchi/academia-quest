@@ -275,6 +275,12 @@ assert.ok(store.get("sessions").length > 0);
   game.setFileProblems(vol2.id, 1, 5);
   assert.equal(game.problemFileName(vol2.id, 1), "基礎", "問題数を変えても章名を保持");
 
+  // 章番号オフセット（例題集レジュメが第9章から始まる場合: offset=8）
+  game.setMaterialFileOffset(vol2.id, 8);
+  assert.equal(game.materialFileOffset(vol2.id), 8, "オフセット8を保存");
+  game.setMaterialFileOffset(vol2.id, 0);
+  assert.equal(game.materialFileOffset(vol2.id), 0, "オフセット0でリセット");
+
   // 旧シード（6回の葉）からの移行
   const beforeMats = game.ensureProblemMaterials();
   const beforeFiles = store.get("problemFiles");

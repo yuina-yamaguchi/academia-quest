@@ -34,6 +34,7 @@ const DEFAULTS = {
   problemFiles: {}, // materialId -> fileNo -> {problems,name,at} 章ごとの問題数・章名の上書き
   problemProgress: {}, // "materialId|fileNo|problemNo" -> {status,round,lastAt}
   problemRound: {}, // materialId -> {round,at} 現在の周回
+  problemFileOffset: {}, // materialId -> offset（章番号の開始番号 - 1。デフォルト0）
   deletedProblemMaterials: {}, // materialId -> ISO（削除墓標）
   achievements: {}, // code -> unlockedAt(ISO)
   timer: { startedAt: null, unitId: null },

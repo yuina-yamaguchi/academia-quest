@@ -787,6 +787,7 @@ export function ensureProblemMaterials() {
 // 旧シード移行
 function migrateProblemMaterials(list) {
   list = migrateIndividual(list);
+  list = migrateTextExamplesGroup(list);
   return list;
 }
 
@@ -882,6 +883,45 @@ function migrateIndividual(list) {
     store.set("problemFiles", files);
   }
   return list;
+}
+
+// 旧シード（例題集レジュメがグループ or 32回の葉）→ 単体章構成に変換
+function migrateTextExamplesGroup(list) {
+  const OLD_ID = "pm-finc-text-examples";
+  const m = list.find((x) => x.id === OLD_ID);
+  // すでに単体章構成なら何もしない
+  if (!m || (m.group === false && m.unit === "章")) return list;
+
+  const at = problemNowISO();
+  // グループだった場合、子教材（レジュメ1・2）を削除して自身を単体章構成に変換
+  const childIds = new Set(
+    list.filter((x) => x.parentId === OLD_ID).map((x) => x.id)
+  );
+  // 孫も含めて削除
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const x of list) {
+      if (x.parentId && childIds.has(x.parentId) && !childIds.has(x.id)) {
+        childIds.add(x.id);
+        grew = true;
+      }
+    }
+  }
+  // 子を削除墓標に追加
+  const deleted = store.get("deletedProblemMaterials");
+  for (const id of childIds) deleted[id] = at;
+  store.set("deletedProblemMaterials", deleted);
+
+  m.group = false;
+  m.unit = "章";
+  m.count = 0;
+  m.problemsPerFile = 0;
+  m.at = at;
+
+  const newList = list.filter((x) => !childIds.has(x.id));
+  store.set("problemMaterials", newList);
+  return newList;
 }
 
 function byMaterialOrder(a, b) {
@@ -986,6 +1026,20 @@ export function moveProblemMaterial(id, dir) {
 
 export function setMaterialCount(materialId, count) {
   return updateProblemMaterial(materialId, { count });
+}
+
+// 章番号の開始番号オフセット（例: offset=8 → 第1章が「第9章」として表示される）
+export function materialFileOffset(materialId) {
+  return store.get("problemFileOffset")[materialId] || 0;
+}
+
+export function setMaterialFileOffset(materialId, offset) {
+  const offsets = store.get("problemFileOffset");
+  const v = Math.max(0, Math.round(Number(offset) || 0));
+  if (v === 0) delete offsets[materialId];
+  else offsets[materialId] = v;
+  store.set("problemFileOffset", offsets);
+  return v;
 }
 
 export function addProblemChapter(materialId) {
