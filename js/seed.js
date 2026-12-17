@@ -5,9 +5,7 @@
 export const PROBLEM_MATERIAL_SEED = {
   "subj-finance-calc": [
     { id: "pm-finc-text", name: "テキスト", count: 58, group: true, order: 1 },
-    { id: "pm-finc-text-examples", name: "例題集レジュメ", count: 2, group: true, unit: "巻", parentId: "pm-finc-text", order: 2 },
-    { id: "pm-finc-text-examples-1", name: "例題集レジュメ1", parentId: "pm-finc-text-examples", count: 0, unit: "章", order: 1 },
-    { id: "pm-finc-text-examples-2", name: "例題集レジュメ2", parentId: "pm-finc-text-examples", count: 0, unit: "章", order: 2 },
+    { id: "pm-finc-text-examples", name: "例題集レジュメ", count: 0, unit: "章", parentId: "pm-finc-text", order: 2 },
     { id: "pm-finc-text-main", name: "テキスト本体", count: 26, parentId: "pm-finc-text", order: 3 },
     { id: "pm-finc-individual", name: "個別計算問題集", count: 3, group: true, unit: "巻", order: 4 },
     { id: "pm-finc-individual-1", name: "個別計算問題集1", parentId: "pm-finc-individual", count: 0, unit: "章", order: 1 },

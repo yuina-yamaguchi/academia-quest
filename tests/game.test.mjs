@@ -225,14 +225,11 @@ assert.ok(store.get("sessions").length > 0);
   assert.equal(game.materialUnit(vol1), "章", "巻の単位は章");
   assert.equal(vol1.count, 0, "章は0から追加");
 
-  const textExamplesGrp = mats.find((m) => m.name === "例題集レジュメ" && m.group);
-  assert.ok(textExamplesGrp, "例題集レジュメはグループ");
-  assert.equal(textExamplesGrp.count, 2, "例題集レジュメは2巻");
-  assert.equal(game.materialUnit(textExamplesGrp), "巻");
-  const ex1 = mats.find((m) => m.id === "pm-finc-text-examples-1");
-  assert.ok(ex1, "例題集レジュメ1がある");
-  assert.equal(ex1.parentId, textExamplesGrp.id);
-  assert.equal(game.materialUnit(ex1), "章");
+  const textExamplesGrp = mats.find((m) => m.id === "pm-finc-text-examples");
+  assert.ok(textExamplesGrp, "例題集レジュメがある");
+  assert.equal(textExamplesGrp.group, false, "単体教材（グループではない）");
+  assert.equal(game.materialUnit(textExamplesGrp), "章", "章構成");
+  assert.equal(textExamplesGrp.count, 0, "章は0から追加");
 
   // 旧テスト互換のため、巻1を6章に拡張して問題数を設定
   game.setMaterialCount(vol1.id, 6);
@@ -311,45 +308,6 @@ assert.ok(store.get("sessions").length > 0);
   assert.ok(safeMigrated.some((m) => m.name === "個別計算問題集（旧記録）"), "既存記録は旧教材として残す");
   assert.ok(safeMigrated.some((m) => m.id === "pm-finc-individual-books"), "安全移行のグループ");
   assert.ok(safeMigrated.some((m) => m.id === "pm-finc-individual-books-1"));
-
-  store.set("problemMaterials", beforeMats);
-  store.set("problemFiles", beforeFiles);
-  store.set("problemProgress", beforeProgress);
-
-  // 例題集レジュメの移行（32回の葉 → グループ＋レジュメ1・2）
-  {
-    const legacyEx = {
-      id: "pm-finc-text-examples",
-      subjectId: "subj-finance-calc",
-      name: "例題集レジュメ",
-      parentId: "pm-finc-text",
-      count: 32,
-      problemsPerFile: 0,
-      group: false,
-      unit: "回",
-      order: 2,
-      at: "2026-01-01T00:00:00.000Z",
-    };
-    store.set("problemMaterials", [legacyEx]);
-    store.set("problemProgress", {});
-    store.set("problemFiles", {});
-    const mEx = game.ensureProblemMaterials();
-    const grp = mEx.find((m) => m.id === "pm-finc-text-examples" && m.group);
-    assert.ok(grp, "例題集レジュメがグループになる");
-    assert.equal(grp.count, 2);
-    assert.equal(grp.unit, "巻");
-    assert.ok(mEx.some((m) => m.id === "pm-finc-text-examples-1" && m.parentId === grp.id));
-    assert.equal(mEx.some((m) => m.name === "例題集レジュメ（旧記録）"), false, "データなしなら旧葉を残さない");
-
-    // 既存データがある場合は旧教材を残す
-    store.set("problemMaterials", [legacyEx]);
-    store.set("problemProgress", { "pm-finc-text-examples|1|1": { status: "ok", round: 1, lastAt: new Date().toISOString() } });
-    store.set("problemFiles", {});
-    const mExSafe = game.ensureProblemMaterials();
-    assert.ok(mExSafe.some((m) => m.name === "例題集レジュメ（旧記録）"), "既存記録は旧教材として残す");
-    assert.ok(mExSafe.some((m) => m.id === "pm-finc-text-examples-books"), "安全移行のグループ");
-    assert.ok(mExSafe.some((m) => m.id === "pm-finc-text-examples-books-1"));
-  }
 
   store.set("problemMaterials", beforeMats);
   store.set("problemFiles", beforeFiles);
