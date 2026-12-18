@@ -40,11 +40,23 @@ export function ensureCurriculum() {
     store.set("curriculum", curriculum);
     return curriculum;
   }
-  const theoryIdx = curriculum.findIndex((s) => s.id === "subj-finance-theory");
-  const calcIdx = curriculum.findIndex((s) => s.id === "subj-finance-calc");
-  if (theoryIdx !== -1 && calcIdx !== -1 && theoryIdx < calcIdx) {
-    const [calc] = curriculum.splice(calcIdx, 1);
-    curriculum.splice(theoryIdx, 0, calc);
+  // 科目の表示順を正規順序に揃える（既存データのマイグレーション）
+  const CANONICAL_ORDER = [
+    "subj-finance-calc",
+    "subj-finance-theory",
+    "subj-management",
+    "subj-audit",
+    "subj-corporate",
+    "subj-tax",
+  ];
+  const idToSubject = Object.fromEntries(curriculum.map((s) => [s.id, s]));
+  const known = CANONICAL_ORDER.filter((id) => idToSubject[id]);
+  const unknown = curriculum.filter((s) => !CANONICAL_ORDER.includes(s.id));
+  const reordered = [...known.map((id) => idToSubject[id]), ...unknown];
+  const needsUpdate = reordered.some((s, i) => s.id !== curriculum[i]?.id);
+  if (needsUpdate) {
+    curriculum.length = 0;
+    reordered.forEach((s) => curriculum.push(s));
     store.set("curriculum", curriculum);
   }
   return curriculum;
