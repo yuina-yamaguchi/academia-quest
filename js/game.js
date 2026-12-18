@@ -38,6 +38,14 @@ export function ensureCurriculum() {
   if (!curriculum || !Array.isArray(curriculum) || curriculum.length === 0) {
     curriculum = structuredClone(SEED_SUBJECTS);
     store.set("curriculum", curriculum);
+    return curriculum;
+  }
+  const theoryIdx = curriculum.findIndex((s) => s.id === "subj-finance-theory");
+  const calcIdx = curriculum.findIndex((s) => s.id === "subj-finance-calc");
+  if (theoryIdx !== -1 && calcIdx !== -1 && theoryIdx < calcIdx) {
+    const [calc] = curriculum.splice(calcIdx, 1);
+    curriculum.splice(theoryIdx, 0, calc);
+    store.set("curriculum", curriculum);
   }
   return curriculum;
 }

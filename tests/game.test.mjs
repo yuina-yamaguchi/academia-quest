@@ -625,6 +625,33 @@ assert.ok(store.get("sessions").length > 0);
     assert.equal(sync.loadSync().token, "", "トークン削除");
     delete globalThis.fetch;
   }
+  // 科目表示順（財務計算→財務理論→管理→監査→企業→租税）と旧順データの移行
+  {
+    const expectedOrder = [
+      "subj-finance-calc",
+      "subj-finance-theory",
+      "subj-management",
+      "subj-audit",
+      "subj-corporate",
+      "subj-tax",
+    ];
+    store.remove("curriculum");
+    assert.deepEqual(
+      game.ensureCurriculum().map((s) => s.id),
+      expectedOrder,
+      "初期カリキュラムは財務計算→財務理論→管理→監査→企業→租税の順"
+    );
+
+    const legacy = game.ensureCurriculum();
+    const [calc] = legacy.splice(0, 1);
+    legacy.splice(1, 0, calc); // 理論を先頭に戻した旧データを模擬
+    store.set("curriculum", legacy);
+    assert.deepEqual(
+      game.ensureCurriculum().map((s) => s.id),
+      expectedOrder,
+      "既存の旧順カリキュラムも財務計算→財務理論の順に移行される"
+    );
+  }
 }
 
 console.log("ALL TESTS PASSED");
